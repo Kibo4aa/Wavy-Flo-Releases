@@ -28,6 +28,9 @@ as Wavy-Flo's releases never did: Render's FFmpeg box takes an LGPL
 ffmpeg.exe installed apart, and footage Windows cannot read goes through that
 one too. --ffmpeg <folder> puts one in (tools/ffmpeg/bin) for this computer
 only; publish_release.py refuses such an installer.
+
+--zip makes the .zip for those who would rather install nothing, from the same
+files (make_zip.py).
 """
 
 import argparse
@@ -346,6 +349,7 @@ def main():
     parser.add_argument("--no-ffmpeg", action="store_true", help="leave FFmpeg out (as when --ffmpeg is not given)")
     parser.add_argument("--vcruntime", default=None, help="vcruntime140.dll to install beside the program")
     parser.add_argument("--no-vcruntime", action="store_true", help="leave the C runtime out")
+    parser.add_argument("--zip", action="store_true", help="make the .zip with nothing to install too (make_zip.py)")
     parser.add_argument("--out", default=os.path.join(ROOT, "dist"), help="the folder the .msi is written to")
     args = parser.parse_args()
     if args.no_ffmpeg:
@@ -364,6 +368,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="wavy-msi-") as staged:
         stage(args, staged)
         count, product_code = build(staged, out, version, os.path.join(ROOT, "resources", "wavy-flo.ico"))
+        if args.zip:
+            sys.path.insert(0, HERE)
+            import make_zip
+            packed = os.path.join(args.out, make_zip.name_of(version))
+            make_zip.write(staged, packed)
+            print(f"{packed}: {os.path.getsize(packed) / (1024 * 1024):.1f} MB, nothing to install")
     size = os.path.getsize(out) / (1024 * 1024)
     print(f"{out}\n{PRODUCT} {version}: {count} files, {size:.1f} MB, product code {product_code}")
     if args.vcruntime:

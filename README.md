@@ -47,9 +47,11 @@ for Windows and for Mac · a version to try
 1. Get **Wavy-Flo-RS-…-x64.msi** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0).
 2. Open it and press **Install**. It installs for you alone, with no administrator needed, and adds Wavy-Flo RS to the Start menu. A Wavy-Flo RS you already have is replaced; the C++ program stays where it is, and the two share their settings.
 
-Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
-
 To remove it: **Settings → Apps**, then **Wavy-Flo RS → Uninstall**.
+
+**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
+
+Either way, Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
 
 **Needs:** Windows 10 or 11, 64-bit. A graphics card helps but is not required: everything also renders on the processor, across all its cores.
 
@@ -122,7 +124,7 @@ On a Mac ⌘ does the same as Ctrl; for Quick Effects press Ctrl+Space, since �
 ## Updates
 Wavy-Flo RS looks for a newer version as it opens, and from **Help → Check for Updates**. A version to try is not offered there: get it here.
 
-**On Windows** a newer version is downloaded while you work and checked to have arrived whole. Then choose **Restart & Update**: it closes, installs out of sight and opens again by itself.
+**On Windows** a newer version is downloaded while you work and checked to have arrived whole. Then choose **Restart & Update**: it closes, installs out of sight and opens again by itself. A copy unpacked from the .zip asks you first, and is then updated in its own folder.
 
 **On a Mac** it tells you. Press **Update**: it downloads the new .dmg, checks it and shows it in the Finder. Open it and drag Wavy-Flo RS onto Applications again.
 
@@ -144,7 +146,7 @@ Wavy-Flo is open source, and all of its own code is here; the libraries it is bu
 | [`rust/wavy_window`](rust/wavy_window), [`rust/wavy_touch`](rust/wavy_touch), [`rust/wavy_android`](rust/wavy_android) | the window on each system; an iPad and an Android version in the making |
 | [`rust/packs`](rust/packs) | the effect packs |
 | [`rust/wavy_sdk`](rust/wavy_sdk), [`rust/samples`](rust/samples) | what an effect pack is written with, and five small ones |
-| [`resources`](resources), [`installer`](installer) | what comes with the program; the `.msi` and the `.dmg` |
+| [`resources`](resources), [`installer`](installer) | what comes with the program; the `.msi`, the `.zip` and the `.dmg` |
 
 [ALL-RUST.md](ALL-RUST.md) tells how it came to be written anew, stage by stage.
 
@@ -165,7 +167,7 @@ sh build.sh              # the program, in rust/target/release
 cargo test --release --offline -p wavy_core -p wavy_render --lib
 ```
 
-The installers: `py -3.12 installer/make_msi.py` on Windows, `sh installer/make_dmg.sh` on a Mac; what each needs is written at its top.
+The packages: `py -3.12 installer/make_msi.py --zip` on Windows (the `.msi` and the `.zip`), `sh installer/make_dmg.sh` on a Mac; what each needs is written at its top.
 
 Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). The source of the C++ program is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source).
 

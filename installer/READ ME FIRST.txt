@@ -19,4 +19,4 @@ Your own effects, scripts and extensions: Documents > Wavy-Flo.
 TAKING IT AWAY
 Put Wavy-Flo RS in the Trash. The folders above stay.
 
-Something wrong? https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/issues
+Something wrong? https://github.com/Kibo4aa/Wavy-Flo-Releases/issues

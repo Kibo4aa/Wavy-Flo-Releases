@@ -3,6 +3,10 @@
 
     python3 installer/publish_source.py            what would be published, and nothing done
     python3 installer/publish_source.py --push     published, as one commit on its main
+    python3 installer/publish_source.py --page --message "What is new on it" --push
+                                                   the page alone, and what makes the packages
+                                                   (public/, installer/): between two releases
+                                                   the program's source stays the last one's
 
 The day's work is in a private repository, whose history and notes stay there. What is
 published is the tree of one commit (HEAD, or --ref): the files PUBLIC names and no others,
@@ -84,15 +88,26 @@ def remote(*args):
     return line("-c", "http.postBuffer=52428800", "-c", "credential.helper=", "-c", "credential.helper=" + asks, *args)
 
 
-def tree_of(ref):
-    """{path: (mode, blob)} of all that is published of `ref`."""
-    here, over = {}, {}
+def files_in(ref):
+    """{path: (mode, blob)} of every file of `ref`."""
+    files = {}
     for entry in git("ls-tree", "-r", "-z", ref).split(b"\0")[:-1]:
         told, path = entry.split(b"\t", 1)
         mode, kind, blob = told.decode().split(" ")
-        path = path.decode("utf-8")
         if kind != "blob":
-            sys.exit("%s is not a file" % path)
+            sys.exit("%s is not a file" % path.decode("utf-8"))
+        files[path.decode("utf-8")] = (mode, blob)
+    return files
+
+
+def version_in(ref):
+    return re.search(r'^version\s*=\s*"([0-9.]+)"', line("show", ref + ":rust/wavy_app/Cargo.toml"), re.M).group(1)
+
+
+def tree_of(ref):
+    """{path: (mode, blob)} of all that is published of `ref`."""
+    here, over = {}, {}
+    for path, (mode, blob) in files_in(ref).items():
         if path.startswith(OVER):
             over[path[len(OVER):]] = (mode, blob)
         elif any(path == p or (p.endswith("/") and path.startswith(p)) for p in PUBLIC):
@@ -127,18 +142,20 @@ def main():
     asked = argparse.ArgumentParser(description="Publishes the source of Wavy-Flo RS.")
     asked.add_argument("--ref", default="HEAD", help="the commit whose tree is published (default HEAD)")
     asked.add_argument("--repo", default=REPO, help="where to (default %s)" % REPO)
-    asked.add_argument("--message", help="what the commit says after its first line")
+    asked.add_argument("--message", help="what the commit says after its first line (with --page: all it says)")
+    asked.add_argument("--page", action="store_true", help="only the page and what makes the packages: the program's source stays as it was published last")
     asked.add_argument("--take-over", action="store_true", help="what was changed there since the last time has been brought in here")
     asked.add_argument("--push", action="store_true", help="publish it; without this it is only looked through")
     asked.add_argument("--out", help="write the files into this empty folder instead, to build and try them")
     args = asked.parse_args()
+    if args.page and not args.message:
+        sys.exit("--page wants a --message: what is new on the page.")
 
     commit = line("rev-parse", "--verify", args.ref + "^{commit}")
-    cargo = line("show", commit + ":rust/wavy_app/Cargo.toml")
-    version = re.search(r'^version\s*=\s*"([0-9.]+)"', cargo, re.M).group(1)
+    version = version_in(commit)
     files = tree_of(commit)
     found, size = look_through(files)
-    kept = len(git("ls-tree", "-r", "-z", "--name-only", commit).split(b"\0")) - 1 - len(files)
+    kept = len(files_in(commit)) - len(files)
     print("Wavy-Flo RS %s, %s: %d files, %.1f MB; %d stay private" % (version, commit[:7], len(files), size / 1e6, kept))
     if found:
         sys.exit("Not published:\n  " + "\n  ".join(found[:40]))
@@ -168,6 +185,13 @@ def main():
     elif last != there and line("rev-parse", last + "^{tree}") != line("rev-parse", there + "^{tree}") and not args.take_over:
         sys.exit("%s was changed after the last time (%s): bring that in here first\n"
                  "(git diff %s %s | git apply), then run again with --take-over." % (args.repo, last[:7], last[:7], there[:7]))
+    if args.page:
+        if not last:
+            sys.exit("%s has no source of Wavy-Flo RS yet: publish that first." % args.repo)
+        page = {path[len(OVER):] for path in files_in(commit) if path.startswith(OVER)}
+        ours = lambda path: path in page or path.startswith("installer/")
+        files = {**{p: f for p, f in files_in(there).items() if not ours(p)}, **{p: f for p, f in files.items() if ours(p)}}
+        version = version_in(there)
 
     with tempfile.TemporaryDirectory(prefix="wavy-flo-source-") as work:
         index = os.path.join(work, "index")
@@ -185,8 +209,8 @@ def main():
     # In the owner's name, by the address GitHub gives an account to sign with.
     who = json.loads(subprocess.run([gh(), "api", "user"], stdout=subprocess.PIPE, check=True).stdout.decode("utf-8"))
     name, mail = who["login"], "%d+%s@users.noreply.github.com" % (who["id"], who["login"])
-    said = "Source of Wavy-Flo RS %s\n\n%s\n\n%s %s\n" % (
-        version, (args.message or "Under the GNU General Public License, version 3 or later.").strip(), MARK, version)
+    words = (args.message or "Under the GNU General Public License, version 3 or later.").strip()
+    said = "%s%s\n\n%s %s\n" % ("" if args.page else "Source of Wavy-Flo RS %s\n\n" % version, words, MARK, version)
     made = line("-c", "user.name=" + name, "-c", "user.email=" + mail, "commit-tree", tree, "-p", there, "-F", "-", given=said.encode("utf-8"))
     remote("push", "-q", url, made + ":refs/heads/main")
     print("published: https://github.com/%s/commit/%s" % (args.repo, made))
