@@ -1,0 +1,40 @@
+[package]
+name = "wavy_media"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md, stage 5): footage, sound and movies"
+publish = false
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_lanes = { path = "../wavy_lanes" }
+rayon = "1"
+miniz_oxide = "0.8"
+roxmltree = "0.20"
+tiny-skia = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Imaging",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+] }
+
+# AVFoundation and the frameworks under it, through src/apple.rs: only what
+# other dependencies bring already.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "objc2", "CFDictionary", "CFNumber", "CFString", "CFURL"] }

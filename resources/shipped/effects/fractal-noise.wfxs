@@ -1,0 +1,107 @@
+/* Wavy-Flo effect
+{
+  "id": "Fractal Noise",
+  "name": "Fractal Noise",
+  "category": "Noise & Distort",
+  "anySize": 2,
+  "parameters": [
+    {"id": "fractal", "label": "Fractal Type", "kind": "choice",
+     "choices": ["Basic", "Turbulent Basic", "Turbulent Smooth", "Turbulent Sharp", "Dynamic", "Max", "Smoky", "Rocky"], "default": 0,
+     "help": "The look of the noise: soft clouds (Basic), billows (Turbulent), sharp creases, swirls pushed about (Dynamic), smoke, or ridges (Rocky)."},
+    {"id": "noise", "label": "Noise Type", "kind": "choice", "choices": ["Block", "Linear", "Soft Linear", "Spline"], "default": 2,
+     "help": "How the noise passes from one point to the next: in squares, in straight lines, softly, or smoothly curved."},
+    {"id": "invert", "label": "Invert", "kind": "bool", "default": false, "help": "Dark becomes light and light dark."},
+    {"id": "contrast", "label": "Contrast", "min": 0, "max": 1000, "default": 100, "unit": " %",
+     "help": "How far the noise spreads from grey: above 100 it splits into hard dark and light."},
+    {"id": "brightness", "label": "Brightness", "min": -200, "max": 200, "default": 0, "unit": " %"},
+    {"id": "overflow", "label": "Overflow", "kind": "choice", "choices": ["Clip", "Soft Clamp", "Wrap Back", "Allow HDR Results"], "default": 0,
+     "help": "What is done with values past black and white: cut, eased in, folded back, or kept for a float project."},
+    {"kind": "group", "label": "Transform", "collapsed": true},
+    {"id": "rotation", "label": "Rotation", "kind": "angle", "default": 0},
+    {"id": "uniform", "label": "Uniform Scaling", "kind": "bool", "default": true},
+    {"id": "scale", "label": "Scale", "min": 1, "max": 10000, "default": 100, "unit": " %",
+     "help": "How large the noise is: 100 % makes its largest waves about 100 of the layer's pixels."},
+    {"id": "width", "label": "Scale Width", "min": 1, "max": 10000, "default": 100, "unit": " %"},
+    {"id": "height", "label": "Scale Height", "min": 1, "max": 10000, "default": 100, "unit": " %"},
+    {"id": "offset", "label": "Offset Turbulence", "kind": "point", "default": [50, 50],
+     "help": "Where the noise is centred. Animate it to make the noise flow across the layer."},
+    {"kind": "end"},
+    {"id": "complexity", "label": "Complexity", "min": 1, "max": 20, "default": 6, "step": 0.1,
+     "help": "How many finer layers of noise are added. More is more detail, and more work."},
+    {"kind": "group", "label": "Sub Settings", "collapsed": true},
+    {"id": "influence", "label": "Sub Influence (%)", "min": 0, "max": 100, "default": 70, "unit": " %",
+     "help": "How strongly each finer layer shows next to the one before."},
+    {"id": "subscale", "label": "Sub Scaling", "min": 10, "max": 100, "default": 56, "unit": " %",
+     "help": "Each finer layer's size, as a share of the one before."},
+    {"id": "subrotation", "label": "Sub Rotation", "kind": "angle", "default": 0,
+     "help": "Each finer layer turned against the one before."},
+    {"id": "suboffset", "label": "Sub Offset", "kind": "point", "default": [0, 0],
+     "help": "Each finer layer moved against the one before, in percent of the layer."},
+    {"kind": "end"},
+    {"id": "evolution", "label": "Evolution", "kind": "angle", "default": 0,
+     "help": "Turn it to change the noise in place, smoothly: animate it for living noise."},
+    {"kind": "group", "label": "Evolution Options", "collapsed": true},
+    {"id": "cycle", "label": "Cycle Evolution", "kind": "bool", "default": false,
+     "help": "The noise comes back to where it began after the number of turns below: a seamless loop."},
+    {"id": "revolutions", "label": "Cycle (in Revolutions)", "min": 1, "max": 100, "default": 1, "step": 1},
+    {"id": "seed", "label": "Random Seed", "min": 0, "max": 10000, "default": 0, "step": 1,
+     "help": "Another noise altogether, with every other setting kept."},
+    {"kind": "end"},
+    {"id": "speed", "label": "Speed (0 = still)", "min": 0, "max": 20, "default": 0, "step": 0.05, "unit": " turns/s",
+     "help": "Evolves the noise by itself, turns a second, with no keys. With Cycle Evolution it still loops."},
+    {"id": "dark", "label": "Dark Colour", "kind": "colour", "default": "#000000"},
+    {"id": "light", "label": "Light Colour", "kind": "colour", "default": "#ffffff",
+     "help": "The noise runs from the dark colour to the light. Black and white by default."},
+    {"id": "opacity", "label": "Opacity", "min": 0, "max": 100, "default": 100, "unit": " %"},
+    {"id": "blend", "label": "Blending Mode", "kind": "choice",
+     "choices": ["Normal", "Add", "Multiply", "Screen", "Overlay", "Soft Light", "Hard Light", "Color Dodge", "Color Burn", "Darken", "Lighten", "Difference", "Exclusion", "Subtract", "Divide", "Linear Burn", "Linear Light"],
+     "default": 0,
+     "help": "How the noise is laid over the layer: Normal covers it; the others mix with it."}
+  ],
+  "movesAlone": true,
+  "varies": "param_speed != 0.0",
+  "inert": "param_opacity <= 0.0",
+  "controls": {
+    "scale": "param_uniform ? WAVY_SHOWN : WAVY_DIMMED",
+    "width": "param_uniform ? WAVY_DIMMED : WAVY_SHOWN",
+    "height": "param_uniform ? WAVY_DIMMED : WAVY_SHOWN",
+    "revolutions": "param_cycle ? WAVY_SHOWN : WAVY_DIMMED"
+  }
+}
+*/
+// Fractal noise as motion designers know it, made by wavyFractal (the same
+// on the card and the processor): octaves of noise in the layer's pixels,
+// turned and scaled about its offset, evolving along a third way that may
+// loop; then contrast, brightness, overflow, two colours, and laid over the
+// layer by a blend mode.
+
+// Past black or white: cut, eased in, folded back, or kept.
+float fnOverflow(float v) {
+  int o = int(param_overflow);
+  if (o == 0) return clamp(v, 0.0, 1.0);
+  if (o == 1) {
+    if (v > 0.9) return 0.9 + 0.1 * (1.0 - exp(-(v - 0.9) / 0.1));
+    if (v < 0.1) return 0.1 - 0.1 * (1.0 - exp(-(0.1 - v) / 0.1));
+    return v;
+  }
+  if (o == 2) return 1.0 - abs(1.0 - mod(v, 2.0));
+  return v;
+}
+
+vec4 wavyEffect(vec4 colour, vec2 coord, vec2 size) {
+  float toLayer = 1.0 / max(wavyScale, 1e-6);
+  vec2 lp = (coord - wavyBox.xy) * toLayer;
+  vec2 centre = param_offset / 100.0 * wavyBox.zw * toLayer;
+  vec2 cell = max(param_uniform ? vec2(param_scale) : vec2(param_width, param_height), vec2(1.0));
+  vec2 q = wavyRotate(lp - centre, -param_rotation) / cell;
+  vec2 sub = param_suboffset / 100.0 * wavyBox.zw * toLayer / cell;
+  float z = param_evolution / 360.0 + wavySeconds * param_speed;
+  int period = param_cycle ? max(1, int(param_revolutions + 0.5)) : 0;
+  float v = wavyFractal(vec3(q, z), param_seed * 7.0, int(param_noise), int(param_fractal), param_complexity,
+                        param_influence / 100.0, param_subscale / 100.0, param_subrotation, sub, period);
+  if (param_invert) v = 1.0 - v;
+  v = fnOverflow((v - 0.5) * param_contrast / 100.0 + 0.5 + param_brightness / 100.0);
+  vec4 noise = mix(param_dark, param_light, v);
+  noise.a = clamp(noise.a, 0.0, 1.0);
+  return wavyBlend(colour, noise, int(param_blend), param_opacity / 100.0);
+}

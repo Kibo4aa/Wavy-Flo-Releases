@@ -1,0 +1,10 @@
+[package]
+name = "wavy_lanes"
+version = "0.1.0"
+edition = "2021"
+description = "Four numbers at once: the processor's own SSE on x86-64, the same instructions made of NEON on ARM"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["rlib"]

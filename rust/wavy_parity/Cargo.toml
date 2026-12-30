@@ -1,0 +1,10 @@
+[package]
+name = "wavy_parity"
+version = "0.1.0"
+edition = "2021"
+description = "Holds a Rust effect pack to the C++ pack it replaces: same descriptions, same pixels, bit for bit"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+wavy_sdk = { path = "../wavy_sdk" }

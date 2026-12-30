@@ -1,0 +1,14 @@
+[package]
+name = "wavy_transition"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Transition.wfx: Linear Wipe, Radial Wipe, Iris Wipe, Venetian Blinds and Block Dissolve"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }

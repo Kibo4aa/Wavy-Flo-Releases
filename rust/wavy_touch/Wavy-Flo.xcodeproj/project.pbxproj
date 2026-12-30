@@ -1,0 +1,134 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXFileReference section */
+		57A700000000000000000001 /* Wavy-Flo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wavy-Flo.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		57A700000000000000000002 /* Wavy-Flo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Wavy-Flo.xcconfig"; sourceTree = "<group>"; };
+		57A700000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		57A700000000000000000010 = {
+			isa = PBXGroup;
+			children = (
+				57A700000000000000000002 /* Wavy-Flo.xcconfig */,
+				57A700000000000000000003 /* Info.plist */,
+				57A700000000000000000011 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		57A700000000000000000011 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				57A700000000000000000001 /* Wavy-Flo.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		57A700000000000000000020 /* Wavy-Flo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 57A700000000000000000030 /* Build configuration list for PBXNativeTarget "Wavy-Flo" */;
+			buildPhases = (
+				57A700000000000000000021 /* Build with ipad.sh */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Wavy-Flo";
+			productName = "Wavy-Flo";
+			productReference = 57A700000000000000000001 /* Wavy-Flo.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		57A700000000000000000000 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2630;
+			};
+			buildConfigurationList = 57A700000000000000000040 /* Build configuration list for PBXProject "Wavy-Flo" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 57A700000000000000000010;
+			productRefGroup = 57A700000000000000000011 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				57A700000000000000000020 /* Wavy-Flo */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		57A700000000000000000021 /* Build with ipad.sh */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Build with ipad.sh";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec sh \"$SRCROOT/../ipad.sh\" for-xcode\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		57A700000000000000000031 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		57A700000000000000000041 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 57A700000000000000000002 /* Wavy-Flo.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		57A700000000000000000030 /* Build configuration list for PBXNativeTarget "Wavy-Flo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				57A700000000000000000031 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		57A700000000000000000040 /* Build configuration list for PBXProject "Wavy-Flo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				57A700000000000000000041 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 57A700000000000000000000 /* Project object */;
+}

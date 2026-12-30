@@ -1,0 +1,20 @@
+rust/target/
+banding/
+build-log.txt
+build-log-ipad.txt
+build-log-ipad-xcode.txt
+build-log-android.txt
+# The key a trial version for Android is signed with, made by the first build.
+rust/wavy_android/key/
+# Whose Apple account signs the program for an iPad, and what Xcode keeps beside the project.
+rust/wavy_touch/Team.xcconfig
+rust/wavy_touch/Wavy-Flo.xcodeproj/project.xcworkspace/
+rust/wavy_touch/Wavy-Flo.xcodeproj/xcuserdata/
+cadangan/
+# The installer the build makes (installer/make_msi.py), and logs.
+dist/
+__pycache__/
+test-log.txt
+parity-build.txt
+# What the Finder leaves in every folder it opens.
+.DS_Store

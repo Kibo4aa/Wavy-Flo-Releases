@@ -1,0 +1,17 @@
+[package]
+name = "wavy_core"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Flo's core: the parts moved from C++ to Rust"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# staticlib for Wavy-Flo.exe, rlib for `cargo test`.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Four numbers at once, on x86-64 and on ARM.
+wavy_lanes = { path = "../wavy_lanes" }
+# A letter with its marks, counted the way a Text Animation counts it.
+unicode-segmentation = "1"

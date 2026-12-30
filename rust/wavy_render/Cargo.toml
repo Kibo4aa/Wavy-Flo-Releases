@@ -1,0 +1,39 @@
+[package]
+name = "wavy_render"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md, stage 4): a frame drawn"
+publish = false
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_lanes = { path = "../wavy_lanes" }
+wavy_sdk = { path = "../wavy_sdk" }
+wavy_media = { path = "../wavy_media" }
+wavy_gpu = { path = "../wavy_gpu" }
+tiny-skia = "0.12"
+# (What tiny-skia itself is made of: how a path goes along.)
+tiny-skia-path = "0.12"
+# (Without its "fontconfig", which finds the faces of a Linux desktop: no system of ours.)
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+# The shaper cosmic-text's faces carry (Font::shaper), to shape whole runs
+# as Qt does: the very version cosmic-text 0.19 is built on.
+harfrust = "=0.5.2"
+unicode-script = "0.5"
+# Right-to-left text ordered for drawing (the version cosmic-text is built on).
+unicode-bidi = "0.3"
+swash = "0.2"
+rayon = "1"
+# Combine Shapes: shapes united, subtracted, intersected, their overlap left out
+# (what QPainterPath's boolean operations did).
+i_overlay = "9"
+unicode-segmentation = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "tga"] }
+# Names an MMD file writes, made plain (NFKC).
+icu_normalizer = "2.3"
+# An FBX file's packed arrays (zlib), as the png reader already unpacks them.
+miniz_oxide = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+# The hinted advance widths text is set by, asked of DirectWrite.
+windows = { version = "0.62", features = ["Win32_Graphics_DirectWrite"] }

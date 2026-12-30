@@ -1,0 +1,13 @@
+[package]
+name = "wavy_export"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md, stage 5): a Main rendered to a movie, a PNG sequence or a GIF"
+publish = false
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_render = { path = "../wavy_render" }
+wavy_media = { path = "../wavy_media" }
+tiny-skia = "0.12"
+png = "0.18"

@@ -1,0 +1,15 @@
+[package]
+name = "wavy_wayang"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Wayang.wfx: the cast of a shadow play -- Bird, Plant, Feather, and solids lit like a still life"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }
+wavy_lanes = { path = "../../wavy_lanes" }

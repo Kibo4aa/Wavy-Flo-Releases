@@ -1,0 +1,20 @@
+# Wavy-Flo's core in Rust (RUST.md). Built by Cargo as part of the CMake build
+# into the build folder, and linked into Wavy-Flo.exe as a static library with
+# a plain C interface (src/wavy_core.h).
+[workspace]
+members = ["wavy_lanes", "wavy_core", "wavy_sdk", "packs/transition", "packs/color", "packs/pop", "packs/key", "packs/noise", "packs/stylize", "packs/motion", "packs/lens", "packs/sway", "packs/vfx", "packs/wayang", "wavy_render", "wavy_media", "wavy_export", "wavy_script", "wavy_window", "wavy_app", "wavy_touch", "wavy_android", "wavy_android/pack", "wavy_ofx", "wavy_gpu", "wavy_parity", "samples/invert", "samples/tint", "samples/vertical_blur", "samples/host_halo", "samples/glass_wobble", "wavy_setup"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+# A panic must never unwind into C++: it ends the program, with Wavy-Flo's own
+# crash report.
+panic = "abort"
+debug = "line-tables-only"
+
+# The crates the program is built on (egui and what it needs) are built in
+# parts at once: one part each made their release build several times slower
+# and no faster to run. Wavy-Flo's own crates keep the setting above.
+[profile.release.package."*"]
+codegen-units = 16

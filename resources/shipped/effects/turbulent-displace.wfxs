@@ -1,0 +1,114 @@
+/* Wavy-Flo effect
+{
+  "id": "Turbulent Displace",
+  "name": "Turbulent Displace",
+  "category": "Noise & Distort",
+  "halves": true,
+  "anySize": "abs(param_amount) <= 200.0 ? 1 : 2",
+  "parameters": [
+    {"id": "type", "label": "Displacement", "kind": "choice",
+     "choices": ["Turbulent", "Bulge", "Twist", "Turbulent Smoother", "Bulge Smoother", "Twist Smoother", "Vertical Displacement", "Horizontal Displacement", "Cross Displacement"],
+     "default": 0,
+     "help": "How the noise moves the picture: every way (Turbulent), swelling and shrinking (Bulge), swirling (Twist), or along one line. The Smoother kinds have fewer small ripples."},
+    {"id": "amount", "label": "Amount", "min": -1000, "max": 1000, "default": 50,
+     "help": "How far the picture is pushed. Below 0 pushes the other way."},
+    {"id": "size", "label": "Size", "min": 2, "max": 2000, "default": 100, "unit": " px",
+     "help": "How large the waves of the noise are, in the layer's pixels."},
+    {"id": "offset", "label": "Offset (Turbulence)", "kind": "point", "default": [50, 50],
+     "help": "Where the noise is centred. Animate it to slide the noise across the layer."},
+    {"id": "complexity", "label": "Complexity", "min": 1, "max": 10, "default": 1, "step": 0.1,
+     "help": "How many finer layers of noise are added: 1 is soft, 10 is detailed."},
+    {"id": "evolution", "label": "Evolution", "kind": "angle", "default": 0,
+     "help": "Turn it to change the noise in place, smoothly. A whole turn is one change through."},
+    {"kind": "group", "label": "Evolution Options", "collapsed": true},
+    {"id": "cycle", "label": "Cycle Evolution", "kind": "bool", "default": false,
+     "help": "The noise comes back to where it began after the number of turns below, so a loop has no jump."},
+    {"id": "revolutions", "label": "Cycle (in Revolutions)", "min": 1, "max": 100, "default": 1, "step": 1,
+     "help": "After how many turns of Evolution the noise repeats."},
+    {"id": "seed", "label": "Random Seed", "min": 0, "max": 10000, "default": 0, "step": 1,
+     "help": "Another noise altogether, with every other setting kept."},
+    {"kind": "end"},
+    {"id": "speed", "label": "Speed (0 = still)", "min": 0, "max": 20, "default": 0, "step": 0.05, "unit": " turns/s",
+     "help": "Evolves the noise by itself, turns a second, with no keys. With Cycle Evolution it still loops."},
+    {"id": "pinning", "label": "Pinning", "kind": "choice", "choices": ["None", "Pin All", "Pin Horizontal", "Pin Vertical"], "default": 0,
+     "help": "Edges that stay where they are: all four, the top and bottom (Horizontal), or the left and right (Vertical)."},
+    {"id": "resize", "label": "Resize Layer", "kind": "bool", "default": false,
+     "help": "Lets the picture be pushed past the layer's edges instead of being cut at them."},
+    {"id": "quality", "label": "Antialiasing for Best Quality", "kind": "choice", "choices": ["Low", "High"], "default": 0,
+     "help": "High takes four samples a pixel: smoother edges, four times the work."}
+  ],
+  "movesAlone": true,
+  "varies": "param_speed != 0.0",
+  "inert": "param_amount == 0.0",
+  "reach": "param_resize ? abs(param_amount) * 0.75 + 2.0 : 0.0",
+  "reads": "abs(param_amount) * (param_type < 5.5 && mod(param_type, 3.0) > 0.5 ? 0.75 : 0.5)",
+  "controls": {"revolutions": "param_cycle ? WAVY_SHOWN : WAVY_DIMMED"}
+}
+*/
+// The picture pushed about by fractal noise (wavyFractal, the same on the
+// card and the processor): every way, along the noise's slope (bulges),
+// across it (twists), or along one line. Sizes are in the layer's pixels and
+// worked at the raster's scale, so a smaller preview shows the same.
+
+// The noise's centre, in the layer's pixels from the corner of its box.
+vec2 tdCentre() { return param_offset / 100.0 * wavyBox.zw / max(wavyScale, 1e-6); }
+
+// Where the noise is along its evolution: a turn is one cell.
+float tdEvolution() { return param_evolution / 360.0 + wavySeconds * param_speed; }
+
+int tdPeriod() { return param_cycle ? max(1, int(param_revolutions + 0.5)) : 0; }
+
+// The noise at a point of the layer, -1 to 1.
+float tdField(vec2 lp, float seed) {
+  int t = int(param_type);
+  bool smoother = t >= 3 && t <= 5;
+  vec3 p = vec3((lp - tdCentre()) / max(param_size, 1.0), tdEvolution());
+  float octaves = smoother ? 1.0 + (param_complexity - 1.0) * 0.5 : param_complexity;
+  return wavyFractal(p, param_seed * 7.0 + seed, 3, 0, octaves, smoother ? 0.4 : 0.6, 0.5, 0.0, vec2(0.0), tdPeriod()) * 2.0 - 1.0;
+}
+
+// How far the pixel at layer point lp is taken from, in layer pixels.
+vec2 tdDisplacement(vec2 lp) {
+  int t = int(param_type);
+  float a = param_amount * 0.5;
+  if (t == 0 || t == 3) return vec2(tdField(lp, 0.0), tdField(lp, 57.0)) * a;
+  if (t == 6) return vec2(0.0, tdField(lp, 0.0)) * a;
+  if (t == 7) return vec2(tdField(lp, 0.0), 0.0) * a;
+  if (t == 8) return vec2(tdField(lp, 0.0)) * a;
+  // Bulges along the slope (towards the noise's peaks, which swell), twists
+  // across it: the slope a twentieth of a wave either side.
+  float e = max(param_size, 1.0) * 0.05;
+  vec2 slope = vec2(tdField(lp + vec2(e, 0.0), 0.0) - tdField(lp - vec2(e, 0.0), 0.0),
+                    tdField(lp + vec2(0.0, e), 0.0) - tdField(lp - vec2(0.0, e), 0.0)) * 10.0;
+  vec2 d = (t == 1 || t == 4) ? slope : vec2(-slope.y, slope.x);
+  return d * a * 0.35;
+}
+
+// How much of the push a pixel takes, the pinned edges held still: none at
+// all for the pixels along them.
+float tdPinned(vec2 at) {
+  int pin = int(param_pinning);
+  if (pin == 0) return 1.0;
+  vec2 from = max(at - wavyBox.xy - 0.5, vec2(0.0));
+  vec2 to = max(wavyBox.xy + wavyBox.zw - at - 0.5, vec2(0.0));
+  float band = max(param_size * wavyScale * 0.5, 1.0);
+  float rows = clamp(min(from.y, to.y) / band, 0.0, 1.0);
+  float columns = clamp(min(from.x, to.x) / band, 0.0, 1.0);
+  float w = pin == 1 ? min(rows, columns) : (pin == 2 ? rows : columns);
+  return w * w * (3.0 - 2.0 * w);
+}
+
+vec4 wavyEffect(vec4 colour, vec2 coord, vec2 size) {
+  int n = int(param_quality) == 1 ? 2 : 1;
+  vec4 sum = vec4(0.0);
+  for (int j = 0; j < 2; ++j) {
+    for (int i = 0; i < 2; ++i) {
+      if (i >= n || j >= n) continue;
+      vec2 at = coord + (n == 2 ? (vec2(float(i), float(j)) - 0.5) * 0.5 : vec2(0.0));
+      vec2 lp = (at - wavyBox.xy) / max(wavyScale, 1e-6);
+      vec2 d = tdDisplacement(lp) * tdPinned(at) * wavyScale;
+      sum += wavyPremultiply(wavySample(at + d));
+    }
+  }
+  return wavyUnpremultiply(sum / float(n * n));
+}

@@ -1,0 +1,39 @@
+[package]
+name = "wavy_script"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md, stage 6): scripts and extensions"
+publish = false
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_render = { path = "../wavy_render" }
+wavy_media = { path = "../wavy_media" }
+wavy_export = { path = "../wavy_export" }
+boa_engine = { version = "0.22", features = ["annex-b"] }
+tiny-skia = "0.12"
+miniz_oxide = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Apple's own network, and a Mac's own dialogs: only what other dependencies bring already.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSObject", "NSOperation", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSPanel", "NSResponder", "NSText", "NSTextField", "NSView", "NSWindow"] }
+rfd = "0.18"

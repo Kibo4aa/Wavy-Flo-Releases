@@ -1,0 +1,55 @@
+[package]
+name = "wavy_android"
+version = "0.56.0"
+edition = "2021"
+description = "Wavy-Flo on Android: the desktop's own source (wavy_app), with what that system has in place of a computer's window"
+publish = false
+build = "build.rs"
+
+# The same program as on a computer, from the same files; a package of its own only for what
+# it depends on (as wavy_touch's Cargo.toml says of an iPad's). Android runs no program but
+# opens a library, and Cargo makes one of a source it knows as a program where it is called
+# an example. `sh ../android.sh` builds it and makes of it what a device installs (`pack`).
+[lib]
+path = "src/lib.rs"
+
+[[example]]
+name = "wavy_flo"
+path = "../wavy_app/src/main.rs"
+crate-type = ["cdylib"]
+required-features = ["built_in"]
+
+[features]
+# (As wavy_app's: the effect packs inside the program.)
+built_in = ["wavy_sdk/built_in"]
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_render = { path = "../wavy_render" }
+wavy_media = { path = "../wavy_media" }
+wavy_sdk = { path = "../wavy_sdk" }
+wavy_export = { path = "../wavy_export" }
+wavy_script = { path = "../wavy_script" }
+wavy_ofx = { path = "../wavy_ofx" }
+wavy_gpu = { path = "../wavy_gpu" }
+wavy_lanes = { path = "../wavy_lanes" }
+wavy_window = { path = "../wavy_window" }
+wavy_color = { path = "../packs/color" }
+wavy_key = { path = "../packs/key" }
+wavy_lens = { path = "../packs/lens" }
+wavy_motion = { path = "../packs/motion" }
+wavy_noise = { path = "../packs/noise" }
+wavy_pop = { path = "../packs/pop" }
+wavy_stylize = { path = "../packs/stylize" }
+wavy_sway = { path = "../packs/sway" }
+wavy_transition = { path = "../packs/transition" }
+wavy_vfx = { path = "../packs/vfx" }
+wavy_wayang = { path = "../packs/wayang" }
+wavy_sample_glass_wobble = { path = "../samples/glass_wobble" }
+tiny-skia = "0.12"
+rayon = "1"
+png = "0.18"
+egui_dock = "0.22"
+log = "0.4"
+memmap2 = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }

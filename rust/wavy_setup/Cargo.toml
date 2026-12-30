@@ -1,0 +1,38 @@
+[package]
+name = "wavy_setup"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo Setup: the installer (tools/setup.cpp)"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Handed out as "Wavy-Flo Setup.exe" (package.ps1), and linked with the C
+# runtime inside it: it runs on a machine that has nothing of Wavy-Flo yet.
+[[bin]]
+name = "Wavy-Flo-Setup"
+path = "src/main.rs"
+
+[dependencies]
+# SHA-256, of a downloaded Setup.
+wavy_core = { path = "../wavy_core" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Storage_Compression",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }

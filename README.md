@@ -2,154 +2,180 @@
 
 # Wavy-Flo
 
-**Motion graphics and music videos, in real time, for Windows.**
+**Motion graphics and music videos, in real time, for Windows and Mac.**
 
-Animated titles, particles, 3D lights, effects and keyframes, previewed as you work,
-even on a computer without a strong graphics card.
+Animated titles, particles, 3D, over 230 effects and keyframes, previewed as you work,
+even on a computer without a strong graphics card. Free and open source.
 
-[![Latest release](https://img.shields.io/github/v/release/Kibo4aa/Wavy-Flo-Releases?label=latest&color=00D4A0)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/latest)
+[![Newest version](https://img.shields.io/github/v/release/Kibo4aa/Wavy-Flo-Releases?include_prereleases&label=newest&color=00D4A0)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases)
 [![Downloads](https://img.shields.io/github/downloads/Kibo4aa/Wavy-Flo-Releases/total?color=5EA8FF)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases)
-![Windows 10/11, 64-bit](https://img.shields.io/badge/Windows-10%20%7C%2011%20(64--bit)-F06080)
+![Windows 10/11 and macOS](https://img.shields.io/badge/Windows%2010%20%7C%2011%20%C2%B7%20Mac%20M1%20and%20later-F06080)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-8A8A8A)](LICENSE)
 
-### [⬇ Download the newest Wavy-Flo](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/latest)
+### [⬇ Download Wavy-Flo RS 0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0)
 
-[What's new in 0.40](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.40)
+for Windows and for Mac · a version to try
 
-<img src="docs/overview.png" alt="Wavy-Flo 0.40 in its new look, with the MV-Pop demo open" width="100%">
+<img src="docs/overview.jpg" alt="Wavy-Flo RS with a film open: a comet over an aurora in the preview, its layers and markers in the Timeline" width="100%">
 
 </div>
 
 ---
 
+**Wavy-Flo RS** is Wavy-Flo written anew, all of it in [Rust](https://www.rust-lang.org/): the window, the renderer, the effects, sound, video and scripting. It opens the projects of the C++ program this page began with, and that program is still here for those who want it.
+
 ## Contents
+- [Which version](#which-version)
 - [Download and install](#download-and-install)
-- [A new look in 0.40](#a-new-look-in-040)
 - [Features](#features)
-- [The workspace, part by part](#the-workspace-part-by-part)
 - [Handy keys](#handy-keys)
 - [Updates](#updates)
 - [Source code](#source-code)
+- [Licence](#licence)
+
+## Which version
+
+| | For | |
+|---|---|---|
+| **[0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0)** | Windows, Mac | The newest, and **a version to try**: much of how pictures are drawn is new. Keep a copy of a project before you save it here. |
+| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | The last version of Wavy-Flo RS from before that. |
+| [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
 
 ## Download and install
-1. Get **Wavy-Flo-…-win64.zip** from [Releases](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/latest).
-2. Unpack it anywhere, for example in Documents.
-3. Open **Wavy-Flo.exe**. Nothing is installed and nothing is added to Windows.
+
+### Windows
+1. Get **Wavy-Flo-RS-…-x64.msi** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0).
+2. Open it and press **Install**. It installs for you alone, with no administrator needed, and adds Wavy-Flo RS to the Start menu. A Wavy-Flo RS you already have is replaced; the C++ program stays where it is, and the two share their settings.
 
 Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
 
+To remove it: **Settings → Apps**, then **Wavy-Flo RS → Uninstall**.
+
 **Needs:** Windows 10 or 11, 64-bit. A graphics card helps but is not required: everything also renders on the processor, across all its cores.
 
----
+### Mac
+1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0).
+2. Open it and drag **Wavy-Flo RS** onto **Applications**.
+3. Open Wavy-Flo RS once. macOS says it could not check it, because Wavy-Flo is not registered with Apple: press **Done**, go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway** (the button stays for about an hour). From then on it opens like any other app.
 
-## A new look in 0.40
-- **Timeline:** Eye, Solo and Label columns, with a colour for each layer; Parent, Mode and TrkMat beside every name.
-- **Panels on the right fold into one stack:** Info, Audio, Preview, Effects & Presets, Align, Character and Tracker. Open the ones you need and fold the rest.
-- **Properties** has a tab for each kind of setting down its left side, and **+ Add Additional Transform** for more transforms on top of a layer's own.
-- **Effect controls:** the stopwatch first, every value lined up in one column, a line between parameters, and After Effects-style dropdowns.
-- **Masks:** Add, Subtract or None for each, with Mask Opacity, and Mask Feather and Mask Expansion you can keyframe.
-- **Status bar:** how each frame is drawn (CPU, GPU or both), the preview cache, and what the computer is doing.
+To remove it: drag **Wavy-Flo RS** from Applications to the Trash.
 
-See [the workspace, part by part](#the-workspace-part-by-part) below.
+**Needs:** a Mac with an Apple processor (M1 or later) and macOS 11 or later. Tested on a Mac mini M4 with macOS 15.
+
+### FFmpeg
+MP4 (H.264, H.265) and PNG sequences need nothing more. MOV, GIF, WebM and AV1 go through FFmpeg, which is not included: choose an LGPL `ffmpeg` once in Render's **FFmpeg** box; for Windows, for example, from an *lgpl* build of [BtbN's FFmpeg Builds](https://github.com/BtbN/FFmpeg-Builds/releases). Footage your computer cannot read itself (on Windows ProRes, and HEVC without its extension) goes through the same one.
 
 ---
 
 ## Features
 
-### Text Animation
-Letters, words or lines fly, spin, scale, fade, blur and change colour on their way in and out. You can stack several Text Animations on one text layer. Each one has its own **In** and **Out** strength, delay, order and range, and each can be switched off, reordered or removed from its heading. Presets give you a start in one click.
+### Effects
+Over 230 of them: Blur & Sharpen, Color Correction, Stylize, Noise & Distort, Transition, Generate, Keying, Music Video and more, all in **Effects & Presets**. They stack on a layer in the order you set, each with its own on/off switch, and every number can be keyframed.
 
-<img src="docs/text-animation.png" alt="Text Animation: the letters of a title on their way in, its animation open in Properties" width="100%">
+<img src="docs/effects.jpg" alt="A field of marbles, each with another effect, and the Effects &amp; Presets panel" width="100%">
+
+### Quick Effects
+**Ctrl+Space** opens a small window at the pointer. Type a few letters of an effect or a preset and press Enter. It also knows After Effects' names, nicknames of your own, and a letter typed wrong.
+
+<img src="docs/quick-effects.jpg" alt="Quick Effects open over the preview, listing the effects that match the word glow" width="100%">
 
 ### Graph Editor
-Shape any animation with curves. The graph opens on the keyframes you picked, including those of a second or third Text Animation. Drag the handles to ease in and out.
-- **Shift** keeps a handle level.
-- **Ctrl+click** on the curve adds a keyframe.
-- **Ctrl+click** on an interior keyframe removes it.
+Shape any animation with curves: drag the handles to ease in and out, or take one of the curves made to land on a beat (**Ease Curves → On the Beat**).
 
-<img src="docs/graph-editor.png" alt="Graph Editor showing an eased Position curve" width="100%">
+<img src="docs/graph-editor.jpg" alt="The Graph Editor showing the eased Opacity of a line of text" width="100%">
 
-### Effects
-Blur & Sharpen, Color Correction, Stylize, Noise & Distort, Transition, Generate and more, all in **Effects & Presets**. Effects stack on a layer in the order you set, each with its own on/off eye, and every number can be keyframed. Effects are plug-in packs (`.wfx`), so new ones can be added without a new Wavy-Flo.
+### 3D
+Turn any layer 3D, bring in models, add cameras, and light the scene with spot, point and ambient lights that cast soft shadows. The viewer shows it from up to four sides at once.
 
-<img src="docs/effects.png" alt="Wave Warp bending a title, from the Noise &amp; Distort effects" width="100%">
-
-### 3D layers and lights
-Turn any layer 3D, add a camera, and light the scene with spot, point and ambient lights that cast soft shadows.
-
-<img src="docs/lights.png" alt="A spot light and a point light on 3D text and a star" width="100%">
-
-### Effect Layer
-One layer that grades or stylizes everything beneath it.
-
-<img src="docs/effect-layer.png" alt="An Effect Layer turning the shapes beneath it grey while the title above stays in colour" width="100%">
-
-### Expressions
-Link one property to another, or to time, with a short expression: a trail of followers, wiggles, loops.
-
-<img src="docs/expressions.png" alt="Shapes following each other with expressions" width="100%">
+<img src="docs/two-views.jpg" alt="The same scene through the camera and from a view of its own, side by side" width="100%">
 
 ### And also
-- **Particles:** sparks, petals and bokeh with emitters, gravity, wind and turbulence (above, at the top of the page).
-- **Shapes and masks:**
-  - rectangles, ellipses, polygons and stars;
-  - the Pen for your own paths;
-  - feathered masks, boolean shape operations and shape modifiers.
-- **Fill and Stroke on the timeline bar.** Change the colour and stroke of a Solid, Shape or Text layer without leaving the timeline.
-
-  <img src="docs/timeline-bar.png" alt="Fill, Stroke and stroke width beside the Graph Editor button" width="70%">
-- **Music videos:**
-  - audio waveform and beat markers on the timeline;
-  - Pulse on Beats;
-  - Time Remap and Posterize Time.
+- **Text Animation:** letters, words or lines fly, spin, scale, fade, blur and change colour on their way in and out; several of them on one text.
+- **Music videos:** the sound's waveform and beat markers on the Timeline, **Detect Beats**, Pulse on Beats, Time Remap and Posterize Time.
+- **Shapes and masks:** the Pen, feathered masks, shape modifiers, a Repeater with rows and a time offset.
+- **Particles**, motion blur, track mattes, blend modes, an Effect Layer that grades everything beneath it.
 - **Motion tracker:** follow a point in a video and pin a layer to it, or steady the shot.
-- **Motion blur**, track mattes and blend modes.
-- **Render Queue** in the background, plus a frame-accurate preview cache.
-- **Export:** MP4, PNG sequence, and MOV through FFmpeg.
-
----
-
-## The workspace, part by part
-
-<img src="docs/workspace.png" alt="The Wavy-Flo window with each part numbered" width="100%">
-
-| # | Part | What it is for |
-|---|------|----------------|
-| 1 | **Menu** | File, Edit, Main, Layer, Tools, Window, Help and Animation. **Reset view** puts every panel back in its place. |
-| 2 | **Tools** | Undo and Redo, then Select (V), Hand, Zoom, Rotate, Anchor Point, Shape (right-click for rectangle, ellipse, polygon or star), Pen, Mask and Text. |
-| 3 | **Project** | Your Mains (compositions) and the files you import, with a search box and a filter by kind. Double-click a file to put it into the open Main. A picture that is missing or cannot be read is marked. |
-| 4 | **Preview** | The picture as it will be rendered. Drag layers here to move them; Fit, zoom, quality (Full/Half/…), Transparency, Grid and Box sit underneath, the time on the right. |
-| 5 | **Panels** | One stack of folding panels: **Info**, **Audio**, **Preview** (playback), **Effects & Presets** (every effect by category, with a search box; double-click one to add it to the selected layer), **Align** (layers to the frame or to each other, and the anchor point), **Character** (font, size, tracking, leading, fill and strokes) and **Tracker**. Click a title to open or fold it. |
-| 6 | **Properties** | The selected layer's settings, by the tabs down its left side: Main Transform (with **+ Add Additional Transform**), Text Animation, Shape, Mask, Repeater, Lens, Light, Particles, Tracker and Time. |
-| 7 | **Timeline / Graph** | Layers in time. Each row has Eye, Solo, Label colour, number, name, Parent, Mode (blend), TrkMat (track matte), sound, 3D and motion blur. Open a layer to see its properties and keyframes. The bar on top holds Fill, Stroke and stroke width for Solid, Shape and Text layers, and the Graph Editor. |
-| 8 | **Status bar** | How the frames are drawn (CPU, GPU or both), the preview cache (in memory or on disk, and Clear), and what the computer is doing: CPU, RAM, GPU and how long each frame takes to draw. |
-
-Every panel can be dragged by its title, floated, or closed. **Window** brings a closed one back.
+- **Expressions**, and **scripts**: Wavy-Flo's own and After Effects' `.jsx`.
+- **Effects of your own:** written as a text file with a shader (`.wfxs`) or as a plugin pack (`.wfx`); on Windows OpenFX plug-ins too. [PLUGINS.md](resources/shipped/PLUGINS.md) says how.
+- **Render Queue** in the background: MP4 and PNG sequences, and MOV, GIF, WebM and AV1 through FFmpeg.
 
 ---
 
 ## Handy keys
+
 | Key | Does |
 |-----|------|
-| **V** | Select tool |
-| **T** | Text tool |
-| **U** | Show only the properties that have keyframes |
+| **Space** | Play and pause |
+| **Ctrl+Space** | Quick Effects |
+| **V**, **H**, **Z** | Select, Hand and Zoom tool |
+| **Ctrl+T**, **Q**, **G** | Text, Shape and Pen tool |
+| **J**, **K** | To the keyframe or marker before, and after |
+| **B**, **N** | Start and end of the part that plays |
 | **F9** | Easy Ease on the picked keyframes |
-| **Ctrl+Z / Ctrl+Shift+Z** | Undo / Redo |
-| **Shift** while dragging keyframes | Keep to one direction; in the Graph Editor, keep a handle level |
-| **Ctrl** while dragging in the Preview | Do not snap |
+| **Ctrl+D**, **Ctrl+Shift+D** | Duplicate; split the layer at the playhead |
+| **Ctrl+Z**, **Ctrl+Shift+Z** | Undo and redo |
+
+On a Mac ⌘ does the same as Ctrl; for Quick Effects press Ctrl+Space, since ⌘+Space is Spotlight's. All the keys, and a place to change them, are in **Edit → Keyboard Shortcuts**.
 
 ---
 
 ## Updates
-Wavy-Flo looks for a newer version as it opens. Press **Update**: it downloads the new version, checks it arrived whole, closes, installs and opens again by itself. Unsaved work is asked about first. **Later** and **Skip This Version** leave everything as it is.
+Wavy-Flo RS looks for a newer version as it opens, and from **Help → Check for Updates**. A version to try is not offered there: get it here.
+
+**On Windows** a newer version is downloaded while you work and checked to have arrived whole. Then choose **Restart & Update**: it closes, installs out of sight and opens again by itself.
+
+**On a Mac** it tells you. Press **Update**: it downloads the new .dmg, checks it and shows it in the Finder. Open it and drag Wavy-Flo RS onto Applications again.
 
 What changed in each version is on the [Releases](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases) page.
 
 ---
 
 ## Source code
-Wavy-Flo is open source. Its source is in [source/](source/), under the **GNU General Public License, version 3 or later** ([LICENSE](LICENSE)): you may study it, change it and share it, and whatever is shared built from it carries the same licence, with its source open too. Each release puts its own source there.
 
-- How to build it: [source/README.md](source/README.md)
-- Bug reports, ideas and pull requests: [source/CONTRIBUTING.md](source/CONTRIBUTING.md)
-- The plugin SDK, for writing your own effects, is under the MIT License: [source/sdk/](source/sdk/)
+Wavy-Flo is open source, and all of its own code is here; the libraries it is built on come from [crates.io](https://crates.io/).
+
+| Folder | What |
+|---|---|
+| [`rust/wavy_app`](rust/wavy_app) | the program: its window, panels, Timeline, viewer and menus |
+| [`rust/wavy_render`](rust/wavy_render), [`rust/wavy_gpu`](rust/wavy_gpu) | the renderer: layers, text, shapes, 3D and effects, on the processor and on the graphics card |
+| [`rust/wavy_core`](rust/wavy_core) | the project, keyframes, expressions and edits |
+| [`rust/wavy_media`](rust/wavy_media), [`rust/wavy_export`](rust/wavy_export) | footage and sound; rendering movies |
+| [`rust/wavy_script`](rust/wavy_script) | scripts: Wavy-Flo's `wavy` and After Effects' `.jsx` |
+| [`rust/wavy_window`](rust/wavy_window), [`rust/wavy_touch`](rust/wavy_touch), [`rust/wavy_android`](rust/wavy_android) | the window on each system; an iPad and an Android version in the making |
+| [`rust/packs`](rust/packs) | the effect packs |
+| [`rust/wavy_sdk`](rust/wavy_sdk), [`rust/samples`](rust/samples) | what an effect pack is written with, and five small ones |
+| [`resources`](resources), [`installer`](installer) | what comes with the program; the `.msi` and the `.dmg` |
+
+[ALL-RUST.md](ALL-RUST.md) tells how it came to be written anew, stage by stage.
+
+### Building it
+
+With [Rust](https://rustup.rs/) (1.100 is what we use), and on Windows Visual Studio's C++ build tools and Git Bash, on a Mac Xcode's command line tools:
+
+```sh
+git clone https://github.com/Kibo4aa/Wavy-Flo-Releases.git
+cd Wavy-Flo-Releases/rust
+cargo fetch --locked     # once: the libraries it is built on
+sh build.sh              # the program, in rust/target/release
+```
+
+`Wavy-Flo-RS` runs from there, with its effects beside it. The tests draw with those effects, so build first:
+
+```sh
+cargo test --release --offline -p wavy_core -p wavy_render --lib
+```
+
+The installers: `py -3.12 installer/make_msi.py` on Windows, `sh installer/make_dmg.sh` on a Mac; what each needs is written at its top.
+
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). The source of the C++ program is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source).
+
+---
+
+## Licence
+
+Wavy-Flo is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License, version 3 or (at your option) any later version** ([LICENSE](LICENSE)). Copyright (C) 2026 Keblackan and the Wavy-Flo contributors ([CREDITS.md](CREDITS.md)).
+
+- What you make *with* Wavy-Flo (videos, pictures, projects) is yours, under any terms you like.
+- The libraries it is built on keep their own licences: [THIRD-PARTY.md](THIRD-PARTY.md).
+
+Wavy-Flo is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

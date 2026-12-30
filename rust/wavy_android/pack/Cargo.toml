@@ -1,0 +1,12 @@
+[package]
+name = "wavy_pack"
+version = "0.56.0"
+edition = "2021"
+description = "Makes of Wavy-Flo's library what Android installs (an APK), without Google's build tools or a Java compiler"
+publish = false
+
+[dependencies]
+wavy_core = { path = "../../wavy_core" }
+crc32fast = "1"
+miniz_oxide = "0.8"
+png = "0.18"

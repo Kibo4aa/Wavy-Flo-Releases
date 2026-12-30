@@ -1,0 +1,14 @@
+[package]
+name = "wavy_key"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Key.wfx: keying, spill, the matte choker and the colour effects that go with them"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }

@@ -1,0 +1,15 @@
+[package]
+name = "wavy_color"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Color.wfx: the colour-correction effects"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wavy_lanes = { path = "../../wavy_lanes" }
+wavy_sdk = { path = "../../wavy_sdk" }

@@ -1,0 +1,22 @@
+[package]
+name = "wavy_sdk"
+version = "0.1.0"
+edition = "2021"
+description = "The effect SDK (sdk/wavy_effect.h) for Wavy-Flo's effect packs written in Rust"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+# `built_in`: the packs are part of the program and not files beside it (`export_effects!`).
+# For the program of an iPad alone: with it no pack is a library any more.
+[features]
+built_in = []
+
+# `watched`: a build that watches memory (tools/uji-memori/uji.sh).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(watched)'] }
+
+[dependencies]
+wavy_lanes = { path = "../wavy_lanes" }

@@ -1,0 +1,13 @@
+{
+  "id": "wavy.quick-animate",
+  "name": "Quick Animate",
+  "version": "1.0.0",
+  "author": "Wavy-Flo",
+  "description": "One-press moves for the selected layers, starting at the playhead: fades, pops, slides, a spin, a bounce, a float and a shake. Each press is one Undo step. An extension that comes with Wavy-Flo, to read and copy from.",
+  "wavyFlo": "0.43",
+  "panels": [{ "title": "Quick Animate", "script": "panel.js" }],
+  "commands": [
+    { "title": "Fade In Selected Layers", "script": "fade-in.js" },
+    { "title": "Fade Out Selected Layers", "script": "fade-out.js" }
+  ]
+}

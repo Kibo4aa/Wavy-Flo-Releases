@@ -1,0 +1,16 @@
+[package]
+name = "wavy_window"
+version = "0.56.0"
+edition = "2021"
+description = "Wavy-Flo's own window: its picture laid by the processor, and on an iPad and an iPhone the window itself with the system's dialogs"
+publish = false
+
+[dependencies]
+wavy_lanes = { path = "../wavy_lanes" }
+egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
+rayon = "1"
+
+# The window on an iPad: only what the other crates bring already.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"

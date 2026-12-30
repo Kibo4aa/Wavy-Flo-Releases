@@ -1,0 +1,79 @@
+/* Wavy-Flo effect
+{
+  "id": "Gradient Ramp",
+  "name": "Gradient Ramp",
+  "category": "Generate",
+  "anySize": "int(param_apply) == 0 ? 1 : 2",
+  "parameters": [
+    {"id": "start", "label": "Start of Ramp", "kind": "point", "default": [50, 0],
+     "help": "Where the gradient begins: its first stop's colour. Drag it in the viewer."},
+    {"id": "end", "label": "End of Ramp", "kind": "point", "default": [50, 100],
+     "help": "Where the gradient ends: its last stop's colour. For a radial ramp, how far it reaches."},
+    {"id": "shape", "label": "Ramp Shape", "kind": "choice",
+     "choices": ["Linear Ramp", "Radial Ramp", "Angle Ramp", "Reflected Ramp", "Diamond Ramp"], "default": 0,
+     "help": "Along a line, out in circles, round the start like a clock hand, mirrored about the start, or in diamonds."},
+    {"id": "colours", "label": "Colors", "kind": "gradient", "default": ["#000000", "#ffffff"],
+     "help": "The gradient's colours. Press the bar to add a stop, drag a stop off to remove it, drag the diamonds to move where two colours meet."},
+    {"id": "repeat", "label": "Repeat", "kind": "choice", "choices": ["None", "Repeat", "Mirror"], "default": 0,
+     "help": "Past its end the gradient stops at its last colour, starts again, or comes back."},
+    {"id": "offset", "label": "Offset", "min": -10000, "max": 10000, "default": 0, "step": 0.1, "unit": " %",
+     "help": "Slides the colours along the ramp. Animate it, with Repeat or Mirror, for colours that flow."},
+    {"id": "scatter", "label": "Ramp Scatter", "min": 0, "max": 100, "default": 0, "step": 0.1,
+     "help": "A fine noise over the ramp, so a long soft gradient shows no bands."},
+    {"id": "apply", "label": "Apply To", "kind": "choice", "choices": ["Layer's Shape", "Whole Layer"], "default": 0,
+     "help": "Only where the layer is (a gradient fill for a shape or a text), or its whole box."},
+    {"id": "blend", "label": "Blending Mode", "kind": "choice",
+     "choices": ["Normal", "Add", "Multiply", "Screen", "Overlay", "Soft Light", "Hard Light", "Color Dodge", "Color Burn", "Darken", "Lighten", "Difference", "Exclusion", "Subtract", "Divide", "Linear Burn", "Linear Light"],
+     "default": 0,
+     "help": "How the gradient is laid over the layer: Normal colours it; the others mix with it, as a gradient overlay."},
+    {"id": "opacity", "label": "Opacity", "min": 0, "max": 100, "default": 100, "unit": " %"},
+    {"id": "original", "label": "Blend With Original", "min": 0, "max": 100, "default": 0, "unit": " %",
+     "help": "How much of the layer as it was shows through."}
+  ],
+  "inert": "param_opacity <= 0.0 || param_original >= 100.0"
+}
+*/
+// A gradient of any number of stops (a gradient parameter, read by
+// wavyGradient on the card and the processor alike), along a line, in
+// circles, round a point, mirrored or in diamonds between two points of the
+// layer's box; laid over the layer by a blend mode, on its shape or over its
+// whole box.
+
+// Where a pixel is along the ramp, 0 at its start and 1 at its end.
+float grPlace(vec2 coord) {
+  vec2 a = wavyBox.xy + param_start / 100.0 * wavyBox.zw;
+  vec2 b = wavyBox.xy + param_end / 100.0 * wavyBox.zw;
+  vec2 d = b - a;
+  float len = max(length(d), 1e-3);
+  vec2 p = coord - a;
+  int shape = int(param_shape);
+  if (shape == 1) return length(p) / len;
+  if (shape == 2) return fract((atan(p.y, p.x) - atan(d.y, d.x)) / 6.28318530718 + 1.0);
+  if (shape == 3) return abs(dot(p, d)) / (len * len);
+  if (shape == 4) {
+    vec2 u = d / len;
+    return (abs(dot(p, u)) + abs(dot(p, vec2(-u.y, u.x)))) / len;
+  }
+  return dot(p, d) / (len * len);
+}
+
+vec4 wavyEffect(vec4 colour, vec2 coord, vec2 size) {
+  float t = grPlace(coord) + param_offset / 100.0;
+  int repeat = int(param_repeat);
+  if (repeat == 1) t = fract(t);
+  else if (repeat == 2) t = 1.0 - abs(1.0 - mod(t, 2.0));
+  // Counted from the box's corner: the same grain on any part of the layer.
+  t += (wavyRandom(coord - floor(wavyBox.xy), 7.0) - 0.5) * param_scatter / 400.0;
+  vec4 ramp = param_colours(clamp(t, 0.0, 1.0));
+  float cover = clamp(ramp.a * param_opacity / 100.0, 0.0, 1.0);
+  vec4 laid;
+  if (int(param_apply) == 0) {
+    // On the layer's shape: its colour changed where it is, its alpha kept.
+    vec3 blended = int(param_blend) == 0 ? ramp.rgb : wavyBlendRgb(colour.rgb, ramp.rgb, int(param_blend));
+    laid = vec4(mix(colour.rgb, blended, cover), colour.a);
+  } else {
+    laid = wavyBlend(colour, vec4(ramp.rgb, ramp.a), int(param_blend), param_opacity / 100.0);
+  }
+  float keep = param_original / 100.0;
+  return wavyUnpremultiply(mix(wavyPremultiply(laid), wavyPremultiply(colour), keep));
+}

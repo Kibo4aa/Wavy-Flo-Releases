@@ -1,0 +1,18 @@
+[package]
+name = "wavy_sway"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Sway.wfx: pins put on a layer make it move by itself"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Four numbers at once, on x86-64 and on ARM.
+wavy_lanes = { path = "../../wavy_lanes" }
+wavy_sdk = { path = "../../wavy_sdk" }
+# The mesh, the solve, the strands and the pins: the core's own.
+wavy_core = { path = "../../wavy_core" }

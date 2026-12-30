@@ -1,0 +1,91 @@
+[package]
+name = "wavy_app"
+version = "0.57.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md): the program"
+publish = false
+
+# While the Qt program is still Wavy-Flo.exe, this one is Wavy-Flo-RS.exe.
+[[bin]]
+name = "Wavy-Flo-RS"
+path = "src/main.rs"
+
+[features]
+# The effect packs inside the program, as an iPad has to have them (it opens no library).
+# On a computer as well, to hold the two to each other: in a target folder of its own, for
+# the packs made with it are no files to hand out.
+built_in = [
+    "wavy_sdk/built_in",
+    "dep:wavy_color", "dep:wavy_key", "dep:wavy_lens", "dep:wavy_motion", "dep:wavy_noise", "dep:wavy_pop",
+    "dep:wavy_stylize", "dep:wavy_sway", "dep:wavy_transition", "dep:wavy_vfx", "dep:wavy_wayang", "dep:wavy_sample_glass_wobble",
+]
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_render = { path = "../wavy_render" }
+wavy_media = { path = "../wavy_media" }
+wavy_sdk = { path = "../wavy_sdk" }
+wavy_export = { path = "../wavy_export" }
+wavy_script = { path = "../wavy_script" }
+wavy_ofx = { path = "../wavy_ofx" }
+wavy_gpu = { path = "../wavy_gpu" }
+wavy_lanes = { path = "../wavy_lanes" }
+wavy_window = { path = "../wavy_window" }
+wavy_color = { path = "../packs/color", optional = true }
+wavy_key = { path = "../packs/key", optional = true }
+wavy_lens = { path = "../packs/lens", optional = true }
+wavy_motion = { path = "../packs/motion", optional = true }
+wavy_noise = { path = "../packs/noise", optional = true }
+wavy_pop = { path = "../packs/pop", optional = true }
+wavy_stylize = { path = "../packs/stylize", optional = true }
+wavy_sway = { path = "../packs/sway", optional = true }
+wavy_transition = { path = "../packs/transition", optional = true }
+wavy_vfx = { path = "../packs/vfx", optional = true }
+wavy_wayang = { path = "../packs/wayang", optional = true }
+wavy_sample_glass_wobble = { path = "../samples/glass_wobble", optional = true }
+tiny-skia = "0.12"
+rayon = "1"
+png = "0.18"
+egui_dock = "0.22"
+# Warnings (ours and egui's), into wavy-flo-log.txt (crash.rs).
+log = "0.4"
+# The system's faces looked into where they lie (theme.rs); fontdb brings it along.
+memmap2 = "0.9"
+# A report's pictures made small enough to send (report_dialog.cpp).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+
+# The window and the system's dialogs on a computer. (On an iPad and on Android both are the
+# program's own, by the same names: wavy_window, main.rs.)
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+raw-window-handle = "0.6"
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+# The window without a graphics card (ownwindow): eframe's own link to the system's.
+egui-winit = { version = "0.37", default-features = false }
+rfd = "0.18"
+
+# The clipboard other programs write to, and the clock.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_UI_Shell",
+    # The crash reporter (crash.rs).
+    "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Kernel",
+    # The computer's short date and time (autosave.rs).
+    "Win32_Globalization",
+    # The eyedropper's pixel under the pointer (colorpick.rs).
+    "Win32_Graphics_Gdi",
+    # The screen's refreshes (pulse.rs).
+    "Win32_Graphics_Dwm",
+    # The screen's scale (workspaces.rs).
+    "Win32_UI_HiDpi",
+    # The graphics card's load (statusbar.rs).
+    "Win32_System_Performance",
+    "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging",
+] }
+
+# The clipboard, the eyedropper and the graphics card's load on a Mac: only
+# what other dependencies bring already.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "NSBitmapImageRep", "NSColor", "NSColorSampler", "NSColorSpace", "NSEvent", "NSImageRep", "NSPasteboard", "NSPasteboardItem", "NSScreen"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSGeometry", "NSString", "NSURL", "NSValue"] }

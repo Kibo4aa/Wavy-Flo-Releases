@@ -1,0 +1,32 @@
+// What Xcode is told of the program it signs for an iPad (Wavy-Flo.xcodeproj). Xcode
+// builds nothing itself: ../ipad.sh does, and Xcode signs what comes of it.
+
+PRODUCT_NAME = Wavy-Flo
+// Not the name it is given out by one day (com.wavyflo.app, Info.plist): a name that was
+// signed with a free Apple account belongs to that account, and cannot be taken from there
+// into a paid one.
+PRODUCT_BUNDLE_IDENTIFIER = com.wavyflo.trial
+
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO
+TARGETED_DEVICE_FAMILY = 1,2
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+ARCHS = arm64
+ONLY_ACTIVE_ARCH = NO
+
+// (One of Xcode's own in the first moment; the program's takes its place.)
+GENERATE_INFOPLIST_FILE = YES
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+ALWAYS_SEARCH_USER_PATHS = NO
+STRIP_INSTALLED_PRODUCT = NO
+COPY_PHASE_STRIP = NO
+DEBUG_INFORMATION_FORMAT = dwarf
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+// Whose Apple account: DEVELOPMENT_TEAM, written there by `sh ../ipad.sh install`. It is
+// the owner's own and stays out of git.
+#include? "Team.xcconfig"

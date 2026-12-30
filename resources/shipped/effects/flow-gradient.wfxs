@@ -1,0 +1,245 @@
+/* Wavy-Flo effect
+{
+  "id": "Flow Gradient",
+  "name": "Flow Gradient",
+  "category": "Generate",
+  "parameters": [
+    {"id": "colours", "label": "Colors", "kind": "gradient",
+     "default": [[0, "#84203f"], [0.3, "#e2493b"], [0.55, "#f9a65a"], [0.8, "#fbe6c4"], [1, "#8fc7c0"]],
+     "help": "The colours, in the order they lie beside each other. Click under the bar to add one; the diamonds move where two of them meet."},
+    {"id": "look", "label": "Look", "kind": "choice", "choices": ["Silk", "Flat Bands", "Paper Layers", "Contour Lines"], "default": 0,
+     "help": "Silk: the colours melt into one another over soft folds. Flat Bands: steps of one colour each. Paper Layers: the same steps cut out of sheets that lie on each other, with their shadows. Contour Lines: only the lines between the steps, as on a map."},
+    {"id": "bands", "label": "Bands", "min": 2, "max": 60, "default": 8, "step": 1,
+     "help": "How many steps the colours are cut into. As many as there are colours, evenly spaced, gives exactly those colours."},
+    {"id": "line", "label": "Line Width", "min": 0.5, "max": 40, "default": 3, "step": 0.1, "unit": " px",
+     "help": "The same all along each line, however close together they lie."},
+    {"id": "alone", "label": "Lines Alone", "kind": "bool", "default": false,
+     "help": "Takes the layer itself away and leaves the lines, clear between them: to lay over a picture or a video."},
+    {"kind": "group", "label": "Shape"},
+    {"id": "scale", "label": "Scale", "min": 5, "max": 1000, "default": 100, "unit": " %",
+     "help": "How large the folds are. At 100 % the colours run once there and back over about the layer's longer side; go lower for text."},
+    {"id": "folds", "label": "Folds", "min": 0, "max": 150, "default": 60, "unit": " %",
+     "help": "How far the colours are pushed about: 0 is a straight gradient, 150 is marble."},
+    {"id": "detail", "label": "Detail", "min": 1, "max": 6, "default": 3, "step": 0.1,
+     "help": "How many finer folds lie in the large ones. More is more to see, and a little more work."},
+    {"id": "stretch", "label": "Stretch", "min": -100, "max": 100, "default": 35, "unit": " %",
+     "help": "Draws the folds out into long ribbons; below 0 it presses them short."},
+    {"id": "angle", "label": "Angle", "kind": "angle", "default": 24, "help": "Which way the colours run."},
+    {"id": "centre", "label": "Center", "kind": "point", "default": [50, 50], "help": "Moves the whole of it across the layer."},
+    {"id": "seed", "label": "Random Seed", "min": 0, "max": 10000, "default": 0, "step": 1,
+     "help": "Other folds, with every setting kept."},
+    {"kind": "end"},
+    {"kind": "group", "label": "Light"},
+    {"id": "depth", "label": "Depth", "min": 0, "max": 200, "default": 60, "unit": " %",
+     "help": "How high the folds of Silk stand, and how high the sheets of Paper Layers lie over each other. 0 is flat, the colours alone."},
+    {"id": "sheen", "label": "Sheen", "min": 0, "max": 100, "default": 20, "unit": " %",
+     "help": "The bright glint along the folds, and along the edges of the paper."},
+    {"id": "light", "label": "Light Angle", "kind": "angle", "default": -50, "help": "Where the light comes from."},
+    {"kind": "end"},
+    {"kind": "group", "label": "Movement"},
+    {"id": "speed", "label": "Speed (0 = still)", "min": 0, "max": 5, "default": 0.05, "step": 0.01, "unit": " turns/s",
+     "help": "Flows by itself, with no keys. After a whole turn it is back where it began, a seamless loop: 0.05 loops every 20 seconds, 0.1 every 10."},
+    {"id": "evolution", "label": "Evolution", "kind": "angle", "default": 0,
+     "help": "The same movement by hand: set keys on it to ease it, or to hold and then rush. One turn is one loop."},
+    {"id": "travel", "label": "Travel", "min": -10, "max": 10, "default": 0, "step": 1,
+     "help": "How many times all the colours run through in one turn, one way or, below 0, the other. The bands and lines then wander outwards, and it still loops."},
+    {"kind": "end"},
+    {"id": "grain", "label": "Grain", "min": 0, "max": 100, "default": 12,
+     "help": "A fine grain, as on paper or film. A little of it keeps soft colours from showing steps on a screen or in a video."},
+    {"id": "apply", "label": "Apply To", "kind": "choice", "choices": ["Layer's Shape", "Whole Layer"], "default": 0,
+     "help": "Colours what is there, as text, or fills the layer's whole box."},
+    {"id": "blend", "label": "Blending Mode", "kind": "choice",
+     "choices": ["Normal", "Add", "Multiply", "Screen", "Overlay", "Soft Light", "Hard Light", "Color Dodge", "Color Burn", "Darken", "Lighten", "Difference", "Exclusion", "Subtract", "Divide", "Linear Burn", "Linear Light"],
+     "default": 0,
+     "help": "How it is laid over the layer: Normal covers it; the others mix with it."}
+  ],
+  "movesAlone": true,
+  "varies": "param_speed != 0.0",
+  "controls": {
+    "bands": "param_look == 0 ? WAVY_DIMMED : WAVY_SHOWN",
+    "line": "param_look == 3 ? WAVY_SHOWN : WAVY_DIMMED",
+    "alone": "param_look == 3 ? WAVY_SHOWN : WAVY_DIMMED",
+    "depth": "param_look == 0 || param_look == 2 ? WAVY_SHOWN : WAVY_DIMMED",
+    "sheen": "param_look == 0 || param_look == 2 ? WAVY_SHOWN : WAVY_DIMMED",
+    "light": "param_look == 0 || param_look == 2 ? WAVY_SHOWN : WAVY_DIMMED"
+  }
+}
+*/
+// Many colours that flow through one another. A straight gradient is pushed
+// about by waves, each finer one riding on those before it, and what they do to
+// the distance between two pixels is worked out along with them. From that come
+// the folds' light, the shadows of the sheets, lines of one width and edges that
+// are smooth, all in one go: nothing is drawn twice or looked at from beside.
+
+// A wave and how steeply it climbs; x in whole turns, 0 and climbing at 0.5. Near a
+// sine, but a polynomial that meets itself at each turn with the same slope and the
+// same bend, so that nothing shows there: the same on every card and processor, and
+// quick on both.
+vec2 fgWave(float x) {
+  float f = fract(x) - 0.5;
+  float q = f * f;
+  return vec2(f * (5.962556 + q * (-34.071749 + q * 40.886099)), 5.962556 + q * (-102.215246 + q * 204.430492));
+}
+
+// What is left of a wave of which one pixel sees more than a point: all of it, and
+// nothing where it sees several. `turns` is how many of its turns that is, squared.
+float fgSeen(float turns) { return 1.0 / (1.0 + turns * (2.0 + turns * 8.0)); }
+
+// Colours as the eye tells them apart (OKLab), and back: between two of them lie
+// clean colours, and not the grey that mixing red, green and blue goes through.
+vec3 fgLab(vec3 c) {
+  c = mix(c / 12.92, pow((max(c, vec3(0.04045)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+  vec3 m = vec3(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b,
+                0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
+                0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b);
+  m = pow(max(m, vec3(0.0)), vec3(1.0 / 3.0));
+  return vec3(0.2104542553 * m.x + 0.7936177850 * m.y - 0.0040720468 * m.z,
+              1.9779984951 * m.x - 2.4285922050 * m.y + 0.4505937099 * m.z,
+              0.0259040371 * m.x + 0.7827717662 * m.y - 0.8086757660 * m.z);
+}
+vec3 fgColour(vec3 lab) {
+  vec3 m = vec3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+                lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+                lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+  m = m * m * m;
+  vec3 c = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z,
+                      -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z,
+                      -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  // The screen's curve, 1.055 * c^(1 / 2.4) - 0.055, from two square roots and a
+  // polynomial: within a hundredth of a step of 255, at an eighth of the work.
+  vec3 q = sqrt(sqrt(max(c, vec3(0.0031308))));
+  return mix(c * 12.92, (((0.08132998 * q - 0.33550156) * q + 1.1226816) * q + 0.19613587) * q - 0.06461154, greaterThan(c, vec3(0.0031308)));
+}
+
+// 0 before 0 and x after it, its corner rounded from -soft to soft.
+float fgBend(float x, float soft) {
+  if (soft <= 0.0) return max(x, 0.0);
+  float u = clamp(x + soft, 0.0, 2.0 * soft);
+  return u * u * (0.25 / soft) + max(x - soft, 0.0);
+}
+// The gradient at t, lab and alpha: from one colour to the next in two straight
+// pieces that meet at the diamond, every corner but the first and last rounded by
+// `soft` (an eye finds a corner in a soft gradient, and sees a line there).
+vec4 fgRamp(float t, float soft) {
+  int n = clamp(int(values[0] + 0.5), 1, 12);
+  vec4 made = vec4(fgLab(vec3(values[2], values[3], values[4])), values[5]);
+  for (int k = 0; k < 11; ++k) {
+    if (k + 1 >= n) break;
+    int a = 1 + k * 6;
+    int b = a + 6;
+    float mid = clamp(values[a + 5], 0.01, 0.99);
+    float x = (t - values[a]) * (1.0 / max(values[b] - values[a], 1e-4));
+    float first = k == 0 ? 0.0 : soft;
+    float last = k + 2 >= n ? 0.0 : soft;
+    float part = fgBend(x * (1.0 / mid), first) - fgBend((x - 1.0) * (1.0 / (1.0 - mid)), last);
+    if (mid != 0.5) part += fgBend((x - mid) * (1.0 / (1.0 - mid)), soft) - fgBend((x - mid) * (1.0 / mid), soft);
+    vec4 from = vec4(fgLab(vec3(values[a + 1], values[a + 2], values[a + 3])), values[a + 4]);
+    vec4 to = vec4(fgLab(vec3(values[b + 1], values[b + 2], values[b + 3])), values[b + 4]);
+    made += 0.5 * (to - from) * part;
+  }
+  return made;
+}
+
+// One step of the colours; as a sheet of paper, with the shadow that the next one up
+// throws on it, further on the side away from the lamp, and its own edge catching the
+// light on the other. `level` is where the pixel lies, in steps, `wide` what of a step
+// one pixel takes.
+vec4 fgSheet(float sheet, float level, float n, float wide, float away) {
+  vec4 lab = fgRamp(sheet / (n - 1.0), 0.0);
+  if (param_look != 2) return lab;
+  float reach = max(param_depth / 100.0 * (6.0 + 60.0 * away), 0.01) * wavyScale;
+  float shade = sheet + 1.0 < n ? exp(-max(sheet + 1.0 - level, 0.0) / wide / reach) * (0.18 + 0.30 * away) * min(param_depth / 50.0, 1.0) : 0.0;
+  float edge = sheet > 0.0 ? clamp(1.6 - max(level - sheet, 0.0) / wide / wavyScale, 0.0, 1.0) * (1.0 - away) * param_sheen / 400.0 : 0.0;
+  return vec4(lab.x * (1.0 - shade) + edge, lab.yz * (1.0 - 0.5 * shade), lab.w);
+}
+
+vec4 wavyEffect(vec4 colour, vec2 coord, vec2 size) {
+  float across = max(max(wavyBox.z, wavyBox.w) * param_scale / 100.0, 1.0);
+  float turn = fract(param_evolution / 360.0 + wavySeconds * param_speed);
+  float ribbon = exp2(-param_stretch / 50.0);
+  float angle = mod(param_angle, 360.0);
+  vec2 p = wavyRotate(coord - (wavyBox.xy + param_centre / 100.0 * wavyBox.zw), -angle) * (vec2(1.0, ribbon) / across);
+
+  // Where the waves carry the pixel, and how far apart it and the next then are.
+  vec2 dx = vec2(1.0, 0.0) / across;
+  vec2 dy = vec2(0.0, ribbon) / across;
+  // The furthest that can be: where it is little, no wave is too fine to be seen, and
+  // that is known before the first pixel.
+  float most = max(1.0, ribbon) / across;
+  float push = param_folds / 100.0 * 0.34;
+  float fine = 1.0;
+  float phase = fract(param_seed * 0.6180339887);
+  for (int i = 0; i < 6; ++i) {
+    float share = clamp(param_detail - float(i), 0.0, 1.0);
+    if (share <= 0.0) break;
+    float a = push * share;
+    float go = float(i) * 0.37 + phase;
+    vec2 w = fgWave(fine * p.y + (go + 0.63 + turn));
+    if (fine * most > 0.1) w *= fgSeen(fine * fine * dot(dy, dy));
+    p.x += a / fine * w.x;
+    dx += a * w.y * dy;
+    most *= 1.0 + a * 6.82;
+    w = fgWave(fine * p.x + (go * 1.7 + 0.11 - turn));
+    if (fine * most > 0.1) w *= fgSeen(fine * fine * dot(dx, dx));
+    p.y += a / fine * w.x;
+    dy += a * w.y * dx;
+    most *= 1.0 + a * 6.82;
+    fine *= 1.72;
+    push *= 0.72;
+  }
+
+  // The colours there and back along what was a straight line, 0 to 1.
+  vec2 w = fgWave(1.1 * p.x + (turn * floor(param_travel + 0.5) + 1.0));
+  if (1.1 * most > 0.1) w *= fgSeen(1.21 * dot(dx, dx));
+  float t = clamp(0.5 + 0.5 * w.x, 0.0, 1.0);
+  float towards = radians(mod(param_light, 360.0) - angle);
+  vec2 lamp = vec2(cos(towards), sin(towards));
+
+  vec4 lab;
+  float cover = 1.0;
+  if (param_look == 0) {
+    // Cloth: it rises and falls with the colours, and one lamp shines on it.
+    lab = fgRamp(t, 0.2);
+    vec2 tilt = w.y * (param_depth * -0.00176 * across) * dx;
+    float facing = dot(tilt, lamp);
+    float lean = dot(tilt, tilt);
+    float level = 1.0 / sqrt(1.0 + lean);
+    float shade = (0.341 - facing * 0.429) * level - 0.341;
+    float glint = clamp((0.90 - facing * 0.434) * level, 0.0, 1.0);
+    for (int i = 0; i < 6; ++i) glint *= glint;
+    glint *= param_sheen / 200.0 * min(lean * 2.25, 1.0);
+    // Folds a few pixels wide: their bright and dark sides draw together.
+    if (most > 0.05) {
+      float apart = 1.0 / (1.0 + dot(dx, dx) * 64.0);
+      shade *= apart;
+      glint *= apart;
+    }
+    shade += 1.0;
+    lab.xyz = vec3(lab.x * shade + glint, lab.yz * ((0.5 + 0.5 * shade) * (1.0 - glint)));
+  } else {
+    // What of a step one pixel takes; never nothing, or a line would fill a place
+    // where the folds lie flat.
+    float n = floor(param_bands + 0.5);
+    vec2 slope = 0.55 * w.y * dx;
+    float steep = sqrt(dot(slope, slope) + 0.01 / (across * across));
+    float level = t * n;
+    float wide = steep * n;
+    if (param_look == 3) {
+      float nearest = clamp(floor(level + 0.5), 1.0, n - 1.0);
+      cover = clamp(param_line * wavyScale * 0.5 + 0.5 - abs(level - nearest) / wide, 0.0, 1.0);
+      lab = fgRamp(nearest / n, 0.0);
+    } else {
+      // The two steps that meet nearest to the pixel, and how much of it is the upper.
+      float under = floor(level - 0.5);
+      float over = clamp((level - under - 1.0) / wide + 0.5, 0.0, 1.0);
+      float away = 0.5 + 0.5 * dot(slope, lamp) / steep;
+      lab = mix(fgSheet(clamp(under, 0.0, n - 1.0), level, n, wide, away), fgSheet(clamp(under + 1.0, 0.0, n - 1.0), level, n, wide, away), over);
+    }
+  }
+  lab.x = max(lab.x + (wavyRandom(coord - floor(wavyBox.xy), param_seed + 7.0) - 0.5) * (param_grain * 0.0016), 0.0);
+  vec4 top = vec4(fgColour(lab.xyz), clamp(lab.w, 0.0, 1.0) * cover);
+
+  if (param_look == 3 && param_alone) return vec4(top.rgb, top.a * (param_apply == 0 ? colour.a : 1.0));
+  if (param_apply == 0) return vec4(mix(colour.rgb, wavyBlendRgb(colour.rgb, top.rgb, param_blend), top.a), colour.a);
+  return wavyBlend(colour, top, param_blend, 1.0);
+}

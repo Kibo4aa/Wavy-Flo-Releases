@@ -1,0 +1,14 @@
+[package]
+name = "wavy_sample_glass_wobble"
+version = "0.1.0"
+edition = "2021"
+description = "WavyGlassWobble.wfx: the sample effect pack that is a shader alone"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# rlib: a part of the program where that opens no library (wavy_touch).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }

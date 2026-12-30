@@ -1,0 +1,13 @@
+[package]
+name = "wavy_sample_tint"
+version = "0.1.0"
+edition = "2021"
+description = "WavyTint.wfx: the sample plugin with controls and a shader"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }

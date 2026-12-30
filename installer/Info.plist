@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What a Mac is told of the application. make_dmg.sh fills in the version, wavy_app's
+     (Cargo.toml). -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.wavyflo.rs</string>
+	<key>CFBundleName</key>
+	<string>Wavy-Flo RS</string>
+	<key>CFBundleDisplayName</key>
+	<string>Wavy-Flo RS</string>
+	<key>CFBundleExecutable</key>
+	<string>Wavy-Flo-RS</string>
+	<key>CFBundleIconFile</key>
+	<string>wavy-flo</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>MacOSX</string>
+	</array>
+	<!-- The least the program is built for (Rust's own for this processor). -->
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.video</string>
+	<!-- Every point of the screen drawn, not every second one twice as large. -->
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<!-- What macOS shows when it asks whether these folders may be read. -->
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Your own effects, scripts and extensions are in Documents, in the folder Wavy-Flo, and so may be your projects and footage.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>To open and save projects and footage on your Desktop.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>To bring in footage from Downloads, and to save updates there.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>To open and save projects and footage on this disk.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>To open and save projects and footage on this disk.</string>
+</dict>
+</plist>

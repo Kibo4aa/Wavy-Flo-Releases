@@ -1,0 +1,22 @@
+Wavy-Flo RS @VERSION@ for Mac
+For Macs with an Apple processor (M1 and later).
+
+PUTTING IT IN
+1. Drag Wavy-Flo RS onto Applications, in this window.
+2. Open Wavy-Flo RS from Applications. macOS says that it could not check
+   it: Wavy-Flo is not registered with Apple yet. Press Done.
+3. Open System Settings > Privacy & Security, scroll down to Security, and
+   press Open Anyway beside Wavy-Flo RS. (The button stays for about an
+   hour after step 2.)
+4. macOS asks for the password of your Mac once. From then on it opens like
+   any other application.
+
+WHERE YOUR THINGS ARE
+Settings, and copies of work you have not saved: in your home folder,
+Library > Application Support > Wavy-Flo.
+Your own effects, scripts and extensions: Documents > Wavy-Flo.
+
+TAKING IT AWAY
+Put Wavy-Flo RS in the Trash. The folders above stay.
+
+Something wrong? https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/issues

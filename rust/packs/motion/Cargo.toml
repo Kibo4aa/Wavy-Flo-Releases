@@ -1,0 +1,16 @@
+[package]
+name = "wavy_motion"
+version = "0.1.0"
+edition = "2021"
+description = "Wavy-Motion.wfx: the music-video and motion effects"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+# The pack itself, and an rlib for `cargo test`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Four numbers at once, on x86-64 and on ARM.
+wavy_lanes = { path = "../../wavy_lanes" }
+wavy_sdk = { path = "../../wavy_sdk" }

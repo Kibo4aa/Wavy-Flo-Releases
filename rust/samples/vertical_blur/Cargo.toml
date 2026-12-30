@@ -1,0 +1,13 @@
+[package]
+name = "wavy_sample_vertical_blur"
+version = "0.1.0"
+edition = "2021"
+description = "WavyVerticalBlur.wfx: the sample plugin that reads rows beside the one it writes"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wavy_sdk = { path = "../../wavy_sdk" }

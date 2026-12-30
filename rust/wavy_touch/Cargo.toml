@@ -1,0 +1,56 @@
+[package]
+name = "wavy_touch"
+version = "0.57.0"
+edition = "2021"
+description = "Wavy-Flo on an iPad and an iPhone: the desktop's own source (wavy_app), with what those systems have in place of a computer's window"
+publish = false
+build = "build.rs"
+
+# The same program as on a computer, from the same files. It is a package of its own only
+# for what it depends on: Cargo wants every crate a package can ask for on any system to be
+# there, and the window library of a computer (eframe) asks for a dozen more on an iPad that
+# are never used. `sh ../ipad.sh` builds it and makes a program of it that an iPad takes.
+[[bin]]
+name = "Wavy-Flo"
+path = "../wavy_app/src/main.rs"
+required-features = ["built_in"]
+
+[features]
+# (As wavy_app's: the effect packs inside the program.)
+built_in = ["wavy_sdk/built_in"]
+
+[dependencies]
+wavy_core = { path = "../wavy_core" }
+wavy_render = { path = "../wavy_render" }
+wavy_media = { path = "../wavy_media" }
+wavy_sdk = { path = "../wavy_sdk" }
+wavy_export = { path = "../wavy_export" }
+wavy_script = { path = "../wavy_script" }
+wavy_ofx = { path = "../wavy_ofx" }
+wavy_gpu = { path = "../wavy_gpu" }
+wavy_lanes = { path = "../wavy_lanes" }
+wavy_window = { path = "../wavy_window" }
+wavy_color = { path = "../packs/color" }
+wavy_key = { path = "../packs/key" }
+wavy_lens = { path = "../packs/lens" }
+wavy_motion = { path = "../packs/motion" }
+wavy_noise = { path = "../packs/noise" }
+wavy_pop = { path = "../packs/pop" }
+wavy_stylize = { path = "../packs/stylize" }
+wavy_sway = { path = "../packs/sway" }
+wavy_transition = { path = "../packs/transition" }
+wavy_vfx = { path = "../packs/vfx" }
+wavy_wayang = { path = "../packs/wayang" }
+wavy_sample_glass_wobble = { path = "../samples/glass_wobble" }
+tiny-skia = "0.12"
+rayon = "1"
+png = "0.18"
+egui_dock = "0.22"
+log = "0.4"
+memmap2 = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+
+# (Told apart so that a check of the whole workspace for Windows passes over it.)
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"

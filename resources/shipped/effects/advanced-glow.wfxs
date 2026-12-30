@@ -1,0 +1,162 @@
+/* Wavy-Flo effect
+{
+  "id": "Advanced Glow",
+  "name": "Advanced Glow",
+  "category": "Stylize",
+  "parameters": [
+    {"id": "basedOn", "label": "Glow Based On", "kind": "choice", "choices": ["Color Channels", "Alpha Channel"], "default": 0,
+     "help": "What glows: the bright parts of the picture, or its shape (its alpha)."},
+    {"id": "threshold", "label": "Glow Threshold", "min": 0, "max": 100, "default": 60, "unit": " %",
+     "help": "How bright a part must be to glow: lower, and more of the picture glows."},
+    {"id": "radius", "label": "Glow Radius", "min": 0, "max": 1000, "default": 10, "unit": " px",
+     "help": "How far the glow spreads, in the layer's pixels."},
+    {"id": "intensity", "label": "Glow Intensity", "min": 0, "max": 20, "default": 1, "step": 0.01,
+     "help": "How strong the glow is. Above 1 it burns brighter than the picture."},
+    {"id": "composite", "label": "Composite Original", "kind": "choice", "choices": ["On Top", "Behind", "None"], "default": 1,
+     "help": "The glow laid on the picture, the picture laid on the glow, or the glow alone."},
+    {"id": "operation", "label": "Glow Operation", "kind": "choice",
+     "choices": ["Add", "Screen", "Lighten", "Overlay", "Soft Light", "Hard Light", "Color Dodge", "Linear Light", "Normal"], "default": 0,
+     "help": "How the glow mixes with the picture when it is laid on top."},
+    {"id": "colours", "label": "Glow Colors", "kind": "choice", "choices": ["Original Colors", "A & B Colors", "Gradient Map"], "default": 0,
+     "help": "The glow in the picture's own colours, in two colours of your own, or through a gradient."},
+    {"id": "looping", "label": "Color Looping", "kind": "choice",
+     "choices": ["Sawtooth A>B", "Sawtooth B>A", "Triangle A>B>A", "Triangle B>A>B"], "default": 2,
+     "help": "How the colours run from the glow's middle to its edge."},
+    {"id": "loops", "label": "Color Loops", "min": 1, "max": 127, "default": 1, "step": 0.1,
+     "help": "How many times the colours run through, from the glow's middle out."},
+    {"id": "phase", "label": "Color Phase", "kind": "angle", "default": 0,
+     "help": "Turns the colours round: animate it for glowing colours that cycle."},
+    {"id": "midpoint", "label": "A & B Midpoint", "min": 0, "max": 100, "default": 50, "unit": " %"},
+    {"id": "colourA", "label": "Color A", "kind": "colour", "default": "#ffffff"},
+    {"id": "colourB", "label": "Color B", "kind": "colour", "default": "#000000"},
+    {"id": "map", "label": "Gradient", "kind": "gradient", "default": ["#2a0a5e", "#ff2d95", "#ffd36b", "#ffffff"],
+     "help": "The glow's colours with Gradient Map, from its faint edge to its bright middle."},
+    {"id": "dimensions", "label": "Glow Dimensions", "kind": "choice", "choices": ["Horizontal and Vertical", "Horizontal", "Vertical"], "default": 0,
+     "help": "Glow every way, or only across or only up and down (a streak)."}
+  ],
+  "passes": "3",
+  "reach": "param_radius * 1.5",
+  "reads": "param_radius * 1.5",
+  "inert": "param_intensity <= 0.0 && int(param_composite) != 2",
+  "controls": {
+    "looping": "int(param_colours) == 1 ? WAVY_SHOWN : WAVY_DIMMED",
+    "loops": "int(param_colours) != 0 ? WAVY_SHOWN : WAVY_DIMMED",
+    "phase": "int(param_colours) != 0 ? WAVY_SHOWN : WAVY_DIMMED",
+    "midpoint": "int(param_colours) == 1 ? WAVY_SHOWN : WAVY_DIMMED",
+    "colourA": "int(param_colours) == 1 ? WAVY_SHOWN : WAVY_DIMMED",
+    "colourB": "int(param_colours) == 1 ? WAVY_SHOWN : WAVY_DIMMED",
+    "map": "int(param_colours) == 2 ? WAVY_SHOWN : WAVY_HIDDEN",
+    "operation": "int(param_composite) == 0 ? WAVY_SHOWN : WAVY_DIMMED"
+  }
+}
+*/
+// Three rounds. The first takes what is bright enough to glow (or the
+// layer's shape), once a pixel; the second blurs it across; the third blurs
+// that up and down, colours it, and lays it with the picture as it came. The
+// taps fall on whole pixels, read as they are; a wide glow is sampled in at
+// most 32 taps each way, each mixed from the two pixels it lies between, so
+// it costs the same at any radius. Between the rounds the glow is kept
+// premultiplied, read back unconverted.
+
+// What of a pixel glows, premultiplied.
+vec4 agBright(vec4 c) {
+  float edge = param_threshold / 100.0;
+  if (int(param_basedOn) == 1) {
+    float k = smoothstep(edge, edge + 0.1, c.a);
+    return vec4(vec3(k), k);
+  }
+  float k = smoothstep(edge, edge + 0.1, wavyLuma(c.rgb));
+  return vec4(c.rgb * c.a * k, c.a * k);
+}
+
+// The glow's colours from how strong it is, 0 at its edge to 1 at its middle.
+vec3 agColour(vec4 glow) {
+  int how = int(param_colours);
+  float strength = clamp(glow.a, 0.0, 1.0);
+  if (how == 0) return glow.a > 0.0 ? glow.rgb / glow.a : vec3(0.0);
+  float t = strength * param_loops + param_phase / 360.0;
+  // Each loop from just past 0 up to 1 itself: a full-strength glow is at
+  // its loop's end, not back at its start.
+  float f = t <= 0.0 ? 0.0 : t - ceil(t) + 1.0;
+  if (how == 2) return param_map(f).rgb;
+  int loop = int(param_looping);
+  if (loop == 1) f = 1.0 - f;
+  else if (loop == 2) f = 1.0 - abs(2.0 * f - 1.0);
+  else if (loop == 3) f = abs(2.0 * f - 1.0);
+  float mid = clamp(param_midpoint / 100.0, 0.01, 0.99);
+  f = pow(f, log(0.5) / log(mid));
+  return mix(param_colourB.rgb, param_colourA.rgb, f);
+}
+
+// The blend mode (wavyBlend's) of each Glow Operation past Add and Screen.
+int agMode(int op) {
+  if (op == 2) return 10;
+  if (op == 3) return 4;
+  if (op == 4) return 5;
+  if (op == 5) return 6;
+  if (op == 6) return 7;
+  if (op == 7) return 16;
+  return 0;
+}
+
+// What a round reads at `p`, `along` one way: the pixel there, or the two it
+// lies between mixed by how far.
+vec4 agRead(vec2 p, vec2 along) {
+  vec2 q = p - 0.5;
+  vec2 whole = floor(q);
+  float f = dot(q - whole, along);
+  ivec2 at = ivec2(whole);
+  vec4 a = wavyPixel(at);
+  if (f <= 0.0) return a;
+  return mix(a, wavyPixel(at + ivec2(along)), f);
+}
+
+// The round before blurred along one way, premultiplied: a gaussian of the radius.
+vec4 agBlur(vec2 coord, vec2 along) {
+  float sigma = max(param_radius * wavyScale / 2.0, 0.01);
+  float reach = sigma * 3.0;
+  int taps = int(min(ceil(reach), 32.0));
+  float gap = reach > 32.0 ? reach / 32.0 : 1.0;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = -32; i <= 32; ++i) {
+    if (i < -taps || i > taps) continue;
+    float d = float(i) * gap;
+    float w = exp(-d * d / (2.0 * sigma * sigma));
+    sum += agRead(coord + along * d, along) * w;
+    total += w;
+  }
+  return sum / max(total, 1e-6);
+}
+
+vec4 wavyEffect(vec4 colour, vec2 coord, vec2 size) {
+  int dims = int(param_dimensions);
+  if (wavyPass == 0) return agBright(colour);
+  if (wavyPass == 1) {
+    // Across, unless the glow is only up and down.
+    return dims == 2 ? wavyPixel(ivec2(coord)) : agBlur(coord, vec2(1.0, 0.0));
+  }
+  vec4 glow = dims == 1 ? wavyPixel(ivec2(coord)) : agBlur(coord, vec2(0.0, 1.0));
+  glow *= param_intensity;
+  vec4 g = vec4(agColour(glow) * glow.a, glow.a);
+  vec4 o = wavyPremultiply(wavyOriginal(ivec2(coord)));
+  int composite = int(param_composite);
+  vec4 result;
+  if (composite == 2) {
+    result = g;
+  } else if (composite == 1) {
+    result = o + g * (1.0 - o.a);
+  } else {
+    int op = int(param_operation);
+    if (op == 0) result = vec4(o.rgb + g.rgb, o.a + g.a - o.a * g.a);
+    else if (op == 1) result = vec4(o.rgb + g.rgb - o.rgb * g.rgb, o.a + g.a - o.a * g.a);
+    else {
+      vec4 laid = wavyBlend(wavyUnpremultiply(o), wavyUnpremultiply(clamp(g, 0.0, 1.0)), agMode(op), 1.0);
+      result = wavyPremultiply(laid);
+    }
+  }
+  // Light past white is white: no colour brighter than its cover.
+  result = clamp(result, 0.0, 1.0);
+  result.rgb = min(result.rgb, vec3(result.a));
+  return wavyUnpremultiply(result);
+}

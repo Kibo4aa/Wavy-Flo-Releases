@@ -1,0 +1,24 @@
+[package]
+name = "wavy_gpu"
+version = "0.50.0"
+edition = "2021"
+description = "Wavy-Flo all in Rust (ALL-RUST.md, stage 6d): the graphics card's passes"
+publish = false
+
+[dependencies]
+# The same OpenGL bindings eframe draws the window with.
+glow = "0.17"
+# The pictures the stage lays, as the renderer holds them.
+tiny-skia = "0.12"
+# Shaders told again for a card that has no OpenGL.
+wavy_core = { path = "../wavy_core" }
+
+# How much of the card's memory is left (room.rs).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+
+# Metal (metal.rs), a Mac's way to its card and an iPad's only one: through what
+# other dependencies bring already.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
