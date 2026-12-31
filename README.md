@@ -4,17 +4,17 @@
 
 **Motion graphics and music videos, in real time, for Windows and Mac.**
 
-Animated titles, particles, 3D, over 230 effects and keyframes, previewed as you work,
+Animated titles, particles, 3D, **236 effects** and keyframes, previewed as you work,
 even on a computer without a strong graphics card. Free and open source.
 
-[![Newest version](https://img.shields.io/github/v/release/Kibo4aa/Wavy-Flo-Releases?include_prereleases&label=newest&color=00D4A0)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases)
+[![Newest version](https://img.shields.io/github/v/release/Kibo4aa/Wavy-Flo-Releases?label=newest&color=00D4A0)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Kibo4aa/Wavy-Flo-Releases/total?color=5EA8FF)](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases)
 ![Windows 10/11 and macOS](https://img.shields.io/badge/Windows%2010%20%7C%2011%20%C2%B7%20Mac%20M1%20and%20later-F06080)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-8A8A8A)](LICENSE)
 
 ### [⬇ Download Wavy-Flo RS 0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)
 
-for Windows and for Mac · a version to try
+for Windows and for Mac
 
 <img src="docs/overview.jpg" alt="Wavy-Flo RS with a film open: a comet over an aurora in the preview, its layers and markers in the Timeline" width="100%">
 
@@ -37,9 +37,11 @@ for Windows and for Mac · a version to try
 
 | | For | |
 |---|---|---|
-| **[0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)** | Windows, Mac | The newest, and **a version to try**: much of how pictures are drawn is new. Keep a copy of a project before you save it here. |
-| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | The last version of Wavy-Flo RS from before that. |
+| **[0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
+| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | The main version before it, should you want to go back. |
 | [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
+
+**You have the C++ program?** It offers you 0.58.0 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.0 from here.
 
 ## Download and install
 
@@ -72,7 +74,7 @@ MP4 (H.264, H.265) and PNG sequences need nothing more. MOV, GIF, WebM and AV1 g
 ## Features
 
 ### Effects
-Over 230 of them: Blur & Sharpen, Color Correction, Stylize, Noise & Distort, Transition, Generate, Keying, Music Video and more, all in **Effects & Presets**. They stack on a layer in the order you set, each with its own on/off switch, and every number can be keyframed.
+**236 of them**: Blur & Sharpen, Color Correction, Stylize, Noise & Distort, Transition, Generate, Keying, Music Video and more, all in **Effects & Presets**. They stack on a layer in the order you set, each with its own on/off switch, and every number can be keyframed.
 
 <img src="docs/effects.jpg" alt="A field of marbles, each with another effect, and the Effects &amp; Presets panel" width="100%">
 
@@ -127,7 +129,7 @@ On a Mac ⌘ does the same as Ctrl; for Quick Effects press Ctrl+Space, since �
 ---
 
 ## Updates
-Wavy-Flo RS looks for a newer version as it opens, and from **Help → Check for Updates**. A version to try is not offered there: get it here.
+Wavy-Flo RS looks for a newer version as it opens, and from **Help → Check for Updates**.
 
 **On Windows** a newer version is downloaded while you work and checked to have arrived whole. Then choose **Restart & Update**: it closes, installs out of sight and opens again by itself. A copy unpacked from the .zip asks you first, and is then updated in its own folder.
 
