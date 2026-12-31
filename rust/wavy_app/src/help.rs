@@ -1242,6 +1242,9 @@ fn ready_window(ctx: &egui::Context, s: &mut State) {
 }
 
 fn panel(ctx: &egui::Context, s: &mut State) {
+    // (What is said already is read first: that the last update did not go in would
+    // else lie under the offer of the next.)
+    let waits = s.help.message.is_some();
     let Some(p) = s.help.panel.as_mut() else { return };
     // What the download says.
     if let Some((job, _)) = &p.job {
@@ -1282,9 +1285,12 @@ fn panel(ctx: &egui::Context, s: &mut State) {
         }
     }
     if p.background {
-        if p.done.is_some() && !p.hidden && !p.finishing {
+        if p.done.is_some() && !p.hidden && !p.finishing && !waits {
             ready_window(ctx, s);
         }
+        return;
+    }
+    if waits {
         return;
     }
     let go_on = p.arrived.is_some_and(|t| t.elapsed() >= Duration::from_millis(700));
@@ -2051,6 +2057,33 @@ mod tests {
         assert_eq!(failed_update("0.53.0 1603\r\n"), Some(("0.53.0".to_string(), 1603)));
         assert_eq!(failed_update("0.53.0 -1"), Some(("0.53.0".to_string(), -1)));
         assert_eq!(failed_update(""), None);
+    }
+
+    /// The offer of an update comes up once what was said before it is read: one that
+    /// asks, and one that is downloaded and ready.
+    #[test]
+    fn an_offer_waits_for_what_is_said() {
+        for ready in [false, true] {
+            let mut s = State::for_tests();
+            (s.help.started, s.help.message) = (true, Some(("Wavy-Flo Update".into(), "It did not go in.".into())));
+            let mut offer = Panel::new(UpdateInfo { version: "999.0.0".into(), ..UpdateInfo::default() });
+            (offer.background, offer.done) = (ready, ready.then(|| "u.msi".into()));
+            s.help.panel = Some(offer);
+            let ctx = egui::Context::default();
+            // Whether what was said is on the screen, and the offer.
+            let mut up = |s: &mut State| {
+                let mut words = String::new();
+                for _ in 0..4 {
+                    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| frame(ui.ctx(), s));
+                    out.textures_delta.clear();
+                    words = out.shapes.iter().filter_map(|c| if let egui::Shape::Text(t) = &c.shape { Some(t.galley.text()) } else { None }).collect();
+                }
+                (words.contains("It did not go in."), words.contains("999.0.0"))
+            };
+            assert_eq!(up(&mut s), (true, false), "ready: {ready}");
+            s.help.message = None;
+            assert_eq!(up(&mut s), (false, true), "ready: {ready}");
+        }
     }
 
     /// A report of a black preview, its pictures drawn by `graphics`.

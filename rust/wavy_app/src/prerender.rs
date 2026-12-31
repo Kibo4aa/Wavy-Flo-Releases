@@ -1798,6 +1798,11 @@ mod tests {
             }
             tick(&mut p, 560.0, Duration::from_millis(800), &|p| (560..600).chain(0..12).all(|f| p.holds(f)));
             assert!((560..600).chain(0..12).all(|f| p.holds(f)), "those up to the end and the next are there: {:?}", p.kept_runs());
+            // (A slow computer still fills what room is left by then: once it rests.)
+            let (began, mut drawn) = (Instant::now(), None);
+            while drawn.replace(p.drawn) != Some(p.drawn) && began.elapsed() < Duration::from_secs(20) {
+                tick(&mut p, 560.0, Duration::from_millis(400), &|_| true);
+            }
             let (drawn, kept) = (p.drawn, p.kept_runs());
             tick(&mut p, 560.0, Duration::from_millis(800), &|_| true);
             assert!(p.drawn <= drawn + 12, "{} frames more were drawn for a playhead that stands (playing {playing}): {kept:?}, then {:?}", p.drawn - drawn, p.kept_runs());

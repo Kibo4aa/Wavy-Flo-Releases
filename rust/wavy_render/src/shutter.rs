@@ -690,7 +690,7 @@ impl Renderer {
         if let Some(b) = summed.reach.filter(|_| summed.over.is_none() && summed.mode != blend::NORMAL) {
             // Blended once, from the sums (once.rs).
             let (row, how) = (canvas.width() as usize * 4, summed.summed);
-            let [x0, y0, x1, y1] = b.map(|v| v as usize);
+            let [x0, y0, x1, y1] = lay::held(canvas, b);
             let (stride, own) = (row * how.rows(), x0 * 4..x1 * 4);
             let (mode, samples) = (summed.mode, usize::from(summed.samples));
             share::rows2(&mut canvas.data_mut()[y0 * row..y1 * row], row, &mut summed.sums[y0 * stride..y1 * stride], stride, x1 - x0, #[inline(always)] |_, under, sums| {

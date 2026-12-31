@@ -255,6 +255,8 @@ mod sketch_tests;
 #[cfg(test)]
 mod stage_tests;
 #[cfg(test)]
+mod stopped_tests;
+#[cfg(test)]
 mod wanted_tests;
 #[cfg(test)]
 mod shader_check;
@@ -999,6 +1001,8 @@ impl Renderer {
     }
 
     fn stopped(&mut self) -> bool {
+        #[cfg(test)]
+        stopped_tests::asked();
         self.gave_up |= self.stop.as_ref().is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed));
         self.gave_up
     }
@@ -1444,6 +1448,8 @@ impl Renderer {
         let fog = fog::scene_depth_fog(s, &frames, frame);
         step(&mut self.layer_costs, usize::MAX, &mut since);
         let whole = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        // What a layer's drawing says it touched, as far as that is on the canvas.
+        let on_canvas = |b: [u32; 4]| [b[0].min(width), b[1].min(height), b[2].min(width), b[3].min(height)];
         let held = mattes(s, frames.roster());
         // Whether `layer` holds what was drawn and not laid.
         let mut dirty = false;
@@ -2180,7 +2186,7 @@ impl Renderer {
                     };
                     if drew {
                         match self.hint.take().filter(|_| self.trust_boxes) {
-                            Some(b) => laid = Some(lay::union(laid, b)),
+                            Some(b) => laid = Some(lay::union(laid, on_canvas(b))),
                             None => laid_known = false,
                         }
                     }
@@ -2214,7 +2220,7 @@ impl Renderer {
                     self.unseen = false;
                     if drew {
                         match self.hint.take().filter(|_| self.trust_boxes) {
-                            Some(b) => laid = Some(lay::union(laid, b)),
+                            Some(b) => laid = Some(lay::union(laid, on_canvas(b))),
                             None => laid_known = false,
                         }
                         canvas_clear = false;
@@ -2283,7 +2289,7 @@ impl Renderer {
                     // here to lay, and the picture to draw in still clear.
                     dirty = false;
                     match self.hint.take().filter(|_| self.trust_boxes) {
-                        Some(b) => laid = Some(lay::union(laid, b)),
+                        Some(b) => laid = Some(lay::union(laid, on_canvas(b))),
                         None => laid_known = false,
                     }
                     canvas_clear = false;
@@ -2309,7 +2315,7 @@ impl Renderer {
                     hint = None;
                 }
                 let part = |hint: Option<[u32; 4]>, layer: &Pixmap| match hint {
-                    Some(b) => Some([b[0].min(width), b[1].min(height), b[2].min(width), b[3].min(height)]).filter(|b| b[2] > b[0] && b[3] > b[1]),
+                    Some(b) => Some(on_canvas(b)).filter(|b| b[2] > b[0] && b[3] > b[1]),
                     None => lay::drawn_box(layer),
                 };
                 // Lit as the card lays it: what was drawn (its masks' clip taken
@@ -2447,7 +2453,7 @@ impl Renderer {
         note(&mut self.layer_costs, &mut timing);
         self.volume_window = outer_window;
         self.looks_found.truncate(looks_found);
-        self.last_laid = (laid_known && self.trust_boxes).then(|| laid.unwrap_or([0; 4]));
+        self.last_laid = (laid_known && self.trust_boxes).then(|| on_canvas(laid.unwrap_or([0; 4])));
         dirty
     }
 
@@ -3173,6 +3179,8 @@ impl Renderer {
                 if let Some(mut small) = picture_of((h.logical.w * h.scale).ceil(), (h.logical.h * h.scale).ceil()) {
                     let into = raster::into_picture(j.main, &h.logical, h.scale);
                     self.draw_layer(&mut small, j.l, j.s, j.frames, j.li, j.t, &into, Sk::identity());
+                    // (Where it drew there, not on `onto`.)
+                    self.hint = None;
                     let made = effects::halo_only(Floats::from_pixmap(&small), h.radius * h.scale, h.tint, j.s.linear_light);
                     halo = made.to_pixmap().map(|p| Arc::new(Still::from(p)));
                     if let (Some(k), Some(p)) = (halo_key, &halo) {
@@ -3353,6 +3361,9 @@ impl Renderer {
                         [] => self.draw_layer(&mut input, j.l, j.s, j.frames, j.li, j.t, &into, Sk::identity()),
                         moments => self.draw_smeared(&mut input, j, moments, &into),
                     };
+                    // (Where it drew there says nothing of `onto`, which may be the
+                    // smaller: given up before it is laid, nobody is to go by it.)
+                    self.hint = None;
                     if !drew {
                         return false;
                     }
@@ -4506,6 +4517,7 @@ impl Renderer {
         let to_picture = Transform::from_translate(-b.x, -b.y).then(&Transform::from_scale(scale, scale));
         let world = main.then(&to_picture);
         self.draw_layer(&mut drawn, l, s, frames, li, t, &world, Sk::identity());
+        self.hint = None;
         if let Some(clip) = self.hard_mask(l, s, frames, li, t, &to_picture, Sk::identity(), w, h) {
             for (p, m) in drawn.pixels_mut().iter_mut().zip(clip.data()) {
                 let k = u32::from(*m);

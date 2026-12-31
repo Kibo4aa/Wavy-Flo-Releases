@@ -3798,7 +3798,7 @@ dependencies = [
 
 [[package]]
 name = "wavy_app"
-version = "0.58.1"
+version = "0.58.2"
 dependencies = [
  "block2 0.6.2",
  "eframe",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "wavy_touch"
-version = "0.58.1"
+version = "0.58.2"
 dependencies = [
  "block2 0.6.2",
  "egui_dock",

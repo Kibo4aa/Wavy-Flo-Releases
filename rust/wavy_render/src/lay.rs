@@ -71,10 +71,17 @@ pub fn drawn_box(p: &Pixmap) -> Option<[u32; 4]> {
     )
 }
 
+/// Box `b` as the columns and rows of `p` it is of: what is past the picture is none of
+/// it. (A box told wrongly is then a wrong box, not the end of the program.)
+pub(crate) fn held(p: &Pixmap, b: [u32; 4]) -> [usize; 4] {
+    let (w, h) = (p.width(), p.height());
+    [b[0].min(w), b[1].min(h), b[2].min(w), b[3].min(h)].map(|v| v as usize)
+}
+
 /// Clears the box [x0, y0, x1, y1) of a picture.
 pub fn clear_box(p: &mut Pixmap, b: [u32; 4]) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 {
         return;
     }
@@ -91,7 +98,7 @@ const STRETCH: usize = 64;
 /// and the box left clear (a layer's drawing handed to the card).
 pub fn cut_box(p: &mut Pixmap, b: [u32; 4]) -> Option<Pixmap> {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2].min(p.width()) as usize, b[3].min(p.height()) as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
@@ -119,7 +126,7 @@ pub fn put_back(p: &mut Pixmap, own: &Pixmap, b: [u32; 4]) {
 #[cfg(test)]
 pub fn add_box(sums: &mut [u16], p: &Pixmap, b: [u32; 4]) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != p.data().len() {
         return;
     }
@@ -135,7 +142,7 @@ pub fn add_box(sums: &mut [u16], p: &Pixmap, b: [u32; 4]) {
 /// The same, the picture's box cleared as it is read.
 pub fn add_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32; 4]) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != p.data().len() {
         return;
     }
@@ -158,7 +165,7 @@ pub fn add_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32; 4]) {
 /// `fade` (0 to 255) of it: two rows of sums to a row of the picture.
 pub(crate) fn add_sides_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32; 4], fade: u32) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != p.data().len() * 2 {
         return;
     }
@@ -178,7 +185,7 @@ pub(crate) fn add_sides_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32;
 /// (add_times_box). `over` is left as `under` is, for the next.
 pub fn add_change_and_undo_box(sums: &mut [u16], over: &mut Pixmap, under: &Pixmap, b: [u32; 4]) {
     let row = under.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(under, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != under.data().len() || over.data().len() != sums.len() {
         return;
     }
@@ -201,7 +208,7 @@ pub fn add_change_and_undo_box(sums: &mut [u16], over: &mut Pixmap, under: &Pixm
 /// the most).
 pub fn add_times_box(sums: &mut [u16], p: &Pixmap, times: u16, b: [u32; 4]) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != p.data().len() {
         return;
     }
@@ -217,7 +224,7 @@ pub fn add_times_box(sums: &mut [u16], p: &Pixmap, times: u16, b: [u32; 4]) {
 /// Box `b` of a picture put onto another of the same size as it is.
 pub fn copy_box(onto: &mut Pixmap, p: &Pixmap, b: [u32; 4]) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || onto.data().len() != p.data().len() {
         return;
     }
@@ -260,7 +267,7 @@ fn faded(o: u32) -> &'static [u8; 256] {
 /// it is read, as fade_box would have faded it first: one pass, not two.
 pub fn add_faded_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32; 4], o: u32) {
     let row = p.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(p, b);
     if x1 <= x0 || y1 <= y0 || sums.len() != p.data().len() {
         return;
     }
@@ -285,7 +292,7 @@ pub fn add_faded_and_clear_box(sums: &mut [u16], p: &mut Pixmap, b: [u32; 4], o:
 pub fn fade_box(picture: &mut Pixmap, b: [u32; 4], opacity: f32, clip: Option<&Mask>) {
     let (w, h) = (picture.width(), picture.height());
     let row = w as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(picture, b);
     let o = opacity_byte(opacity);
     if x1 <= x0 || y1 <= y0 || (o >= 255 && clip.is_none()) {
         return;
@@ -323,7 +330,7 @@ pub fn fade_box(picture: &mut Pixmap, b: [u32; 4], opacity: f32, clip: Option<&M
 /// The same, the sums cleared as they are read (ready for the next layer).
 pub fn average_and_clear_box(sums: &mut [u16], count: u64, out: &mut Pixmap, b: [u32; 4]) {
     let row = out.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(out, b);
     if x1 <= x0 || y1 <= y0 || count == 0 || sums.len() != out.data().len() {
         return;
     }
@@ -340,7 +347,7 @@ pub fn average_and_clear_box(sums: &mut [u16], count: u64, out: &mut Pixmap, b: 
 /// averageBytes within box `b`: each sum over `count`, rounded, into `out`.
 pub fn average_box(sums: &[u16], count: u64, out: &mut Pixmap, b: [u32; 4]) {
     let row = out.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(out, b);
     if x1 <= x0 || y1 <= y0 || count == 0 || sums.len() != out.data().len() {
         return;
     }
@@ -399,7 +406,7 @@ pub fn union(a: Option<[u32; 4]>, b: [u32; 4]) -> [u32; 4] {
 fn lay_box(canvas: &mut Pixmap, picture: &mut Pixmap, b: [u32; 4], opacity: f32, mode: BlendMode, clip: Option<&Mask>) {
     let (w, h) = (canvas.width(), canvas.height());
     let row = w as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = held(canvas, b);
     // Times the opacity and the clip, as the paint's opacity and the
     // painter's clip take it.
     fade_box(picture, b, opacity, clip);

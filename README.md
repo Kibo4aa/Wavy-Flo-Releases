@@ -13,7 +13,7 @@ even on a computer without a strong graphics card. Free and open source.
 ![Windows 10/11 and macOS](https://img.shields.io/badge/Windows%2010%20%7C%2011%20%C2%B7%20Mac%20M1%20and%20later-F06080)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-8A8A8A)](LICENSE)
 
-### [⬇ Download Wavy-Flo RS 0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1)
+### [⬇ Download Wavy-Flo RS 0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2)
 
 for Windows and for Mac
 
@@ -41,28 +41,28 @@ for Windows and for Mac
 
 | | For | |
 |---|---|---|
-| **[0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
+| **[0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
 | [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | An older one of Wavy-Flo RS, from before the new preview engine, should you want to go back. |
 | [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
 
-**You have the C++ program?** It offers you 0.58.1 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.1 from here.
+**You have the C++ program?** It offers you 0.58.2 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.2 from here.
 
 ## Download and install
 
 ### Windows
-1. Get **Wavy-Flo-RS-…-x64.msi** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1).
+1. Get **Wavy-Flo-RS-…-x64.msi** from [0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2).
 2. Open it and press **Install**. It installs for you alone, with no administrator needed, and adds Wavy-Flo RS to the Start menu. A Wavy-Flo RS you already have is replaced; the C++ program stays where it is, and the two share their settings.
 
 To remove it: **Settings → Apps**, then **Wavy-Flo RS → Uninstall**.
 
-**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
+**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
 
 Either way, Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
 
 **Needs:** Windows 10 or 11, 64-bit. A graphics card helps but is not required: everything also renders on the processor, across all its cores.
 
 ### Mac
-1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1).
+1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2).
 2. Open it and drag **Wavy-Flo RS** onto **Applications**.
 3. Open Wavy-Flo RS once. macOS says it could not check it, because Wavy-Flo is not registered with Apple: press **Done**, go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway** (the button stays for about an hour). From then on it opens like any other app.
 

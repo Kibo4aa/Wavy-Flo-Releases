@@ -314,7 +314,7 @@ fn own_box(canvas: &mut Pixmap, picture: &Pixmap, b: [u32; 4], mode: Own, opacit
     }
     let amount = if opacity > 1.0 { 1.0 } else { opacity } as f32;
     let row = canvas.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = lay::held(canvas, b);
     // Blending is dear per pixel: shared out from a quarter the pixels.
     share::rows_read(&mut canvas.data_mut()[y0 * row..y1 * row], row, &picture.data()[y0 * row..y1 * row], row, (x1 - x0) * 4, |_, under, over| {
         for (under, over) in under.chunks_exact_mut(row).zip(over.chunks_exact(row)) {
@@ -353,7 +353,7 @@ fn porter_duff_row(under: &mut [u8], over: &[u8], atop: bool) {
 /// both leave the canvas as it was.
 pub(crate) fn porter_duff(canvas: &mut Pixmap, picture: &Pixmap, b: [u32; 4], mode: BlendMode) {
     let row = canvas.width() as usize * 4;
-    let (x0, y0, x1, y1) = (b[0] as usize, b[1] as usize, b[2] as usize, b[3] as usize);
+    let [x0, y0, x1, y1] = lay::held(canvas, b);
     if x1 <= x0 || y1 <= y0 {
         return;
     }

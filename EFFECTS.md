@@ -1,4 +1,4 @@
-# Every effect in Wavy-Flo RS 0.58.1
+# Every effect in Wavy-Flo RS 0.58.2
 
 **236 effects in 13 categories, with 2,147 settings to change and to keyframe.** Each picture below is drawn by Wavy-Flo itself: the first square is the layer without an effect, the others wear one effect each.
 
