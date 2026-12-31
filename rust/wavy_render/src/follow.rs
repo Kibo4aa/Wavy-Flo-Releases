@@ -362,6 +362,11 @@ impl Memory {
 
     /// A new frame begins: the stages a film that plays has gone past are let go.
     pub fn go_on(&mut self) {
+        // (A test that counts how often each is made is not one of how busy the computer is.)
+        #[cfg(test)]
+        if KEEP_ALL.with(std::cell::Cell::get) {
+            return;
+        }
         self.stages.retain(|k| !k.plays || k.used.elapsed().as_secs_f32() < STAYS);
     }
 

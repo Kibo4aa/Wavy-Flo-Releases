@@ -13,7 +13,7 @@ even on a computer without a strong graphics card. Free and open source.
 ![Windows 10/11 and macOS](https://img.shields.io/badge/Windows%2010%20%7C%2011%20%C2%B7%20Mac%20M1%20and%20later-F06080)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-8A8A8A)](LICENSE)
 
-### [⬇ Download Wavy-Flo RS 0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)
+### [⬇ Download Wavy-Flo RS 0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1)
 
 for Windows and for Mac
 
@@ -33,7 +33,7 @@ for Windows and for Mac
 
 ## Contents
 - [Which version](#which-version) · [Download and install](#download-and-install) · [First steps](#first-steps)
-- **Features:** [Effects](#effects) · [Quick Effects](#quick-effects) · [Text and lyrics](#text-and-lyrics) · [Music and beats](#music-and-beats) · [Timeline and keyframes](#timeline-and-keyframes) · [Graph Editor](#graph-editor) · [3D, cameras and light](#3d-cameras-and-light) · [Shapes, masks and particles](#shapes-masks-and-particles) · [Tracking and cutting out](#tracking-and-cutting-out) · [Time](#time) · [Larger projects](#larger-projects) · [Expressions, scripts and effects of your own](#expressions-scripts-and-effects-of-your-own) · [Preview and speed](#preview-and-speed) · [Rendering](#rendering)
+- **Features:** [Effects](#effects) · [Quick Effects](#quick-effects) · [Text and lyrics](#text-and-lyrics) · [Music and beats](#music-and-beats) · [Timeline and keyframes](#timeline-and-keyframes) · [Graph Editor](#graph-editor) · [3D, cameras and light](#3d-cameras-and-light) · [Shapes, masks and particles](#shapes-masks-and-particles) · [Colours](#colours) · [Tracking and cutting out](#tracking-and-cutting-out) · [Time](#time) · [Larger projects](#larger-projects) · [Expressions, scripts and effects of your own](#expressions-scripts-and-effects-of-your-own) · [Preview and speed](#preview-and-speed) · [Rendering](#rendering)
 - [Files it opens](#files-it-opens) · [Handy keys](#handy-keys) · [Coming from After Effects](#coming-from-after-effects) · [Questions](#questions)
 - [Updates](#updates) · [Source code](#source-code) · [Licence](#licence)
 
@@ -41,28 +41,28 @@ for Windows and for Mac
 
 | | For | |
 |---|---|---|
-| **[0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
-| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | The main version before it, should you want to go back. |
+| **[0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
+| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | An older one of Wavy-Flo RS, from before the new preview engine, should you want to go back. |
 | [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
 
-**You have the C++ program?** It offers you 0.58.0 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.0 from here.
+**You have the C++ program?** It offers you 0.58.1 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.1 from here.
 
 ## Download and install
 
 ### Windows
-1. Get **Wavy-Flo-RS-…-x64.msi** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0).
+1. Get **Wavy-Flo-RS-…-x64.msi** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1).
 2. Open it and press **Install**. It installs for you alone, with no administrator needed, and adds Wavy-Flo RS to the Start menu. A Wavy-Flo RS you already have is replaced; the C++ program stays where it is, and the two share their settings.
 
 To remove it: **Settings → Apps**, then **Wavy-Flo RS → Uninstall**.
 
-**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
+**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
 
 Either way, Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
 
 **Needs:** Windows 10 or 11, 64-bit. A graphics card helps but is not required: everything also renders on the processor, across all its cores.
 
 ### Mac
-1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0).
+1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.58.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.1).
 2. Open it and drag **Wavy-Flo RS** onto **Applications**.
 3. Open Wavy-Flo RS once. macOS says it could not check it, because Wavy-Flo is not registered with Apple: press **Done**, go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway** (the button stays for about an hour). From then on it opens like any other app.
 
@@ -262,6 +262,15 @@ Turn any layer 3D, with an Orientation and a Rotation about each axis, give text
 - **Masks** whose path can be keyframed, with a feather that can differ from point to point.
 - **Particles** with 10 looks to start from (sparkle, snow, petals, bokeh, sparks, confetti, dust, fireflies, hearts, music notes), in 2D or in depth.
 - **Drop with Physics** lets layers fall, bounce and pile up. **Reach Chain** bends arms and legs. **Make Chart** builds columns, bars, a donut or a line from your numbers.
+
+### Colours
+
+One panel for every colour in the program, laid out like the one in Adobe's programs. What you pick is on the picture at once. The new colour stands above the old one; click the old one to go back to it.
+
+<img src="docs/colours.jpg" alt="The colour panel beside the preview: a 3D title turning from orange to blue while its colour is picked" width="100%">
+
+- Hue, saturation and brightness, or red, green and blue: any of them on the strip, the numbers dragged or typed, or a hex code pasted.
+- An **eyedropper** for any colour on the screen, 18 ready colours, and the ones you used last.
 
 ### Tracking and cutting out
 

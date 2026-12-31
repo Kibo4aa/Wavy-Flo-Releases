@@ -258,6 +258,10 @@ mod stage_tests;
 mod wanted_tests;
 #[cfg(test)]
 mod shader_check;
+#[cfg(test)]
+mod worn_look_tests;
+#[cfg(test)]
+mod trail_tests;
 pub use text::set_screen_scale;
 pub mod textpath;
 pub use textpath::applied as text_along_path;
@@ -1668,9 +1672,18 @@ impl Renderer {
             }
             // Time Trails: the layer drawn alone as it stood at earlier times,
             // laid under it, the oldest first; not before it begins nor after
-            // it ends.
-            if isolate.is_none() && l.kind != "group" && matte_source(s, i).is_none() && !reveals {
+            // it ends. A track matte cuts them where it stands now, as it cuts
+            // the layer itself: After Effects has its Echo under the matte too.
+            if isolate.is_none() && l.kind != "group" && !reveals {
                 if let Some(trails) = time_trails(&self.packs, l, &frames, i, t) {
+                    let shape = matte_source(s, i).map(|m| {
+                        let mut shape = self.clear_picture(width, height);
+                        match if blurs { self.moments_of(s, &frames, m, center, width, height) } else { 0 } {
+                            0 => self.paint(&mut shape, s, pass_frame, Some(m), center),
+                            shifts => drop(self.paint_blurred(&mut shape, s, m, shifts, center)),
+                        }
+                        shape
+                    });
                     let mode = match trails.mode {
                         1 => blend::Mode::Qt(BlendMode::Plus),
                         2 => blend::Mode::Qt(BlendMode::Screen),
@@ -1686,6 +1699,9 @@ impl Renderer {
                         }
                         let mut copy = self.clear_picture(width, height);
                         self.paint(&mut copy, s, at, Some(i), mid);
+                        if let Some(shape) = &shape {
+                            cut_by_matte(&mut copy, shape, l.track_matte_inverted);
+                        }
                         if staging {
                             self.stage_canvas(canvas, &mut laid, &mut laid_known);
                             self.stage_part(&mut copy, None, strength as f32, mode);
@@ -1697,6 +1713,9 @@ impl Renderer {
                         }
                         canvas_clear = false;
                         self.give_back(copy, true);
+                    }
+                    if let Some(shape) = shape {
+                        self.give_back(shape, true);
                     }
                     self.hint = None;
                 }

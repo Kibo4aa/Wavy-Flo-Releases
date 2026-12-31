@@ -543,10 +543,13 @@ fn note_updates(s: &mut State) {
     if let Ok(result) = std::fs::read_to_string(&result_file) {
         let _ = std::fs::remove_file(&result_file);
         if let Some((version, code)) = failed_update(&result) {
-            let account = std::env::temp_dir().join("wavy-flo-update-msi.log");
+            let (said, account) = match installed() {
+                Installed::Msi => (format!(" (Windows Installer said {code})"), "wavy-flo-update-msi.log"),
+                _ => (String::new(), "wavy-flo-update.log"),
+            };
             s.help.message = Some((
                 "Wavy-Flo Update".into(),
-                format!("The update to {version} did not go in (Windows Installer said {code}), so Wavy-Flo {VERSION} is still here. It is offered again at the next check.\n\nWhat happened: {}", account.display()),
+                format!("The update to {version} did not go in{said}, so Wavy-Flo {VERSION} is still here. It is offered again at the next check.\n\nWhat happened: {}", std::env::temp_dir().join(account).display()),
             ));
         }
     }
@@ -992,30 +995,40 @@ fn copy_file(from: &Path, to: &Path, progress: &mut dyn FnMut(u64, Option<u64>) 
 
 /// zipInstallScript: waits for Wavy-Flo to have closed, unpacks the zip,
 /// copies it over the program's folder and opens Wavy-Flo again; what
-/// happened written to %TEMP%\wavy-flo-update.log.
-const ZIP_INSTALL: &str = r#"param([string]$Zip, [string]$Target, [string]$Exe = "", [int]$WaitPid = 0)
+/// happened written to %TEMP%\wavy-flo-update.log, and whether it went in to
+/// UPDATE_RESULT.
+const ZIP_INSTALL: &str = r#"param([string]$Zip, [string]$Target, [string]$Exe = "", [int]$WaitPid = 0, [string]$Version = "")
 $log = Join-Path $env:TEMP 'wavy-flo-update.log'
 "$(Get-Date) updating $Target from $Zip" | Out-File $log
+$code = -1
 try {
   if ($WaitPid -gt 0) { try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction SilentlyContinue } catch {} }
   Start-Sleep -Milliseconds 700
   $stage = Join-Path $env:TEMP ('wavy-flo-update-' + [guid]::NewGuid().ToString('N'))
-  Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
+  # Not Expand-Archive: a Wavy-Flo opened from PowerShell 7 hands that one's modules down to this
+  # Windows PowerShell, where they fail.
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $stage)
   # The program's files at the zip's root, or inside one folder.
   $root = $stage
   $items = @(Get-ChildItem -LiteralPath $stage)
   if ($items.Count -eq 1 -and $items[0].PSIsContainer) { $root = $items[0].FullName }
   robocopy $root $Target /E /R:10 /W:1 /NFL /NDL /NJH /NJS /NP | Out-File $log -Append
-  "robocopy exit $LASTEXITCODE" | Out-File $log -Append
+  $code = $LASTEXITCODE
+  "robocopy exit $code" | Out-File $log -Append
+  # Below 8 all of it was copied: the number then says what there was to copy.
+  if ($code -lt 8) { $code = 0 }
   Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
   "failed: $_" | Out-File $log -Append
 }
+("$Version $code") | Out-File (Join-Path $env:TEMP 'wavy-flo-update-result.txt') -Encoding ascii
 if ($Exe -ne "") { Start-Process -FilePath $Exe }
 "#;
 
-/// Where the install script leaves what Windows Installer said ("<version>
-/// <exit code>"), read by the next Wavy-Flo to open.
+/// Where an install script leaves what came of it ("<version> <exit code>":
+/// Windows Installer's, or that of copying the zip's files), read by the next
+/// Wavy-Flo to open.
 const UPDATE_RESULT: &str = "wavy-flo-update-result.txt";
 
 /// The .msi's update: waits for Wavy-Flo to have closed, installs the newer
@@ -1163,6 +1176,8 @@ fn finish(ctx: &egui::Context, s: &mut State) {
                 .arg(&pid)
                 .arg("-Exe")
                 .arg(&exe)
+                .arg("-Version")
+                .arg(&p.info.version)
                 .spawn()
                 .is_ok()
     };
@@ -2009,6 +2024,17 @@ mod tests {
         // All of them on Wavy-Flo's own page.
         let page = "/Kibo4aa/Wavy-Flo-Releases";
         assert!(DEFAULT_SOURCE.ends_with(&format!("{page}/releases/latest")) && DOWNLOADS.contains(page) && WHAT_IS_NEW.contains(page));
+    }
+
+    /// The zip's update: Wavy-Flo gone first, then unpacked (not by a module of
+    /// PowerShell's, which may be another one's), copied over the folder, what came
+    /// of it left for the next Wavy-Flo, and that one opened.
+    #[test]
+    fn a_zip_update_unpacks_copies_and_tells() {
+        let steps = ["Wait-Process", "::ExtractToDirectory($Zip, $stage)", "robocopy $root $Target", UPDATE_RESULT, "Start-Process -FilePath $Exe"];
+        let at = steps.map(|what| ZIP_INSTALL.rfind(what).unwrap_or_else(|| panic!("no {what}")));
+        assert!(at.is_sorted(), "{at:?}");
+        assert!(!ZIP_INSTALL.contains("Expand-Archive -"));
     }
 
     /// Updated: newer than the version last opened, or -- none remembered

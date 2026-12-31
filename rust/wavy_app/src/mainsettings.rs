@@ -526,12 +526,7 @@ fn classic_body(ui: &mut egui::Ui, d: &mut MainDraft, depth: i32, project_settin
     params::check_words(&mut inside, &mut d.linear_light, "Glow, blur and shadow in linear light", LIGHT_TIP);
 
     // OK, ringed in gold, then Cancel, on a bar of their own.
-    // (Down to the window's own edge, a little below what is laid out.)
-    let end = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id)).map_or(0.0, |w| w.bottom() - 1.0);
-    let foot = Rect::from_min_max(at(0.0, 447.0), Pos2::new(content.right(), end.max(at(0.0, 493.0).y)));
-    let round = ui.visuals().window_corner_radius;
-    ui.painter().rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, ..round }, theme::two(0, 0x2E2E2E));
-    ui.painter().line_segment([Pos2::new(foot.left(), foot.top() + 0.5), Pos2::new(foot.right(), foot.top() + 0.5)], Stroke::new(1.0, theme::RULE()));
+    let foot = crate::modal::foot(ui, Rect::from_min_max(content.min, at(WIDTH, 493.0)), at(0.0, 447.0).y);
     let fine = !d.too_big();
     for (left, words, ok) in [(253.0, "OK", true), (353.0, "Cancel", false)] {
         let rect = Rect::from_min_size(Pos2::new(content.left() + left, (foot.center().y - 12.0).round()), Vec2::new(92.0, 24.0));

@@ -778,6 +778,61 @@ fn next_to(ui: &egui::Ui, typing_id: Id, back: bool) -> Option<Id> {
     panel.get(to).map(|s| s.typing)
 }
 
+/// Whether Tab has just come to the field of `typing_id`.
+fn come_to(ui: &egui::Ui, typing_id: Id) -> bool {
+    let frame = ui.ctx().cumulative_frame_nr();
+    let come = ui.data(|d| d.get_temp::<(Id, u64)>(gone_to())).is_some_and(|(to, at)| to == typing_id && frame <= at + 1);
+    if come {
+        ui.data_mut(|d| d.remove::<(Id, u64)>(gone_to()));
+    }
+    come
+}
+
+/// Tab pressed this frame, and whether it goes back.
+fn tabbed(ui: &egui::Ui) -> Option<bool> {
+    ui.input(|i| (i.key_pressed(Key::Tab) && !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt).then_some(i.modifiers.shift))
+}
+
+/// Tab goes on from the field of `typing_id` to the one after it, or `back` to the one before.
+fn go_on(ui: &egui::Ui, typing_id: Id, back: bool) {
+    if let Some(to) = next_to(ui, typing_id, back) {
+        let frame = ui.ctx().cumulative_frame_nr();
+        ui.data_mut(|d| d.insert_temp(gone_to(), (to, frame)));
+    }
+}
+
+/// Escape pressed this frame, kept for what is typed into or not.
+fn escape_pressed(ui: &egui::Ui) -> bool {
+    ui.input(|i| i.key_pressed(Key::Escape)) || ui.data(|d| d.get_temp::<bool>(escaped())) == Some(true)
+}
+
+/// A field at `at` that holds no number but stands among them (a colour's hex) is one Tab goes
+/// through as well: whether it has just come to it.
+pub fn tab_stop(ui: &egui::Ui, id: Id, at: Rect) -> bool {
+    stands(ui, id, at);
+    come_to(ui, id)
+}
+
+/// How the typing into such a field ends, asked every frame of it: its Escape is its own, and
+/// Tab goes on to the next number. `Some(true)` when what was there before is to come back.
+pub fn typed_out(ui: &egui::Ui, id: Id) -> Option<bool> {
+    let escape = escape_pressed(ui);
+    let tab = tabbed(ui).filter(|_| !escape);
+    if let Some(back) = tab {
+        go_on(ui, id, back);
+    }
+    let over = escape || tab.is_some();
+    let frame = ui.ctx().cumulative_frame_nr();
+    ui.data_mut(|d| {
+        if over {
+            d.remove::<u64>(typed_at());
+        } else {
+            d.insert_temp(typed_at(), frame);
+        }
+    });
+    over.then_some(escape)
+}
+
 /// Press, drag and typing of `part` of a number: pressed on `hit`, typed into
 /// in `field`. With it, whether it is lit (under the pointer or dragged);
 /// `None` while it is typed into, its field being drawn.
@@ -838,11 +893,7 @@ fn press(ui: &mut egui::Ui, part: Part, hit: Rect, field: Rect, id: Id, value: &
         type_now = !p.moved;
     } else {
         // Pressed and let go within one frame, or come to with Tab.
-        type_now = enabled && response.clicked();
-        if enabled && ui.data(|d| d.get_temp::<(Id, u64)>(gone_to())).is_some_and(|(to, at)| to == typing_id && frame <= at + 1) {
-            ui.data_mut(|d| d.remove::<(Id, u64)>(gone_to()));
-            type_now = true;
-        }
+        type_now = enabled && (response.clicked() || come_to(ui, typing_id));
     }
     if type_now {
         start_typing(ui, part, typing_id, *value, spec);
@@ -916,8 +967,8 @@ fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut
             set(spec.fit(v), &mut typing, &mut edit);
         }
     }
-    let escape = ui.input(|i| i.key_pressed(Key::Escape)) || ui.data(|d| d.get_temp::<bool>(escaped())) == Some(true);
-    let tab = ui.input(|i| (!spec.spin && i.key_pressed(Key::Tab) && !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt).then_some(i.modifiers.shift));
+    let escape = escape_pressed(ui);
+    let tab = tabbed(ui).filter(|_| !spec.spin);
     let over = !fresh && (escape || tab.is_some() || response.lost_focus() || response.clicked_elsewhere() || !response.has_focus());
     if over {
         // (What it began with stands for the value it had, past the places written too.)
@@ -935,9 +986,8 @@ fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut
             d.remove::<Typing>(typing_id);
             d.remove::<u64>(typed_at());
         });
-        if let Some(to) = tab.filter(|_| !escape).and_then(|back| next_to(ui, typing_id, back)) {
-            let frame = ui.ctx().cumulative_frame_nr();
-            ui.data_mut(|d| d.insert_temp(gone_to(), (to, frame)));
+        if let Some(back) = tab.filter(|_| !escape) {
+            go_on(ui, typing_id, back);
         }
         ui.ctx().request_repaint();
     } else {

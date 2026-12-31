@@ -133,6 +133,12 @@ pub fn ok_cancel(ui: &mut Ui, ok: &str) -> Option<bool> {
     Row { ok, blue: true, ..Row::default() }.show(ui, |_| {})
 }
 
+/// [`ok_cancel`] of a dialog that has no lists or menus of its own: one that is open is of what
+/// lies behind it (a gradient's stops, from the Timeline), and Enter presses `ok` all the same.
+pub fn ok_cancel_without_lists(ui: &mut Ui, ok: &str) -> Option<bool> {
+    Row { ok, blue: true, lists: false, ..Row::default() }.show(ui, |_| {})
+}
+
 /// [`ok_cancel`] with `ok` gray as Cancel is: a row of plain push buttons, or a
 /// button box the Wavy style is not put on.
 pub fn ok_cancel_plain(ui: &mut Ui, ok: &str) -> Option<bool> {
@@ -213,17 +219,40 @@ pub fn right_aligned<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.allocate_ui_with_layout(vec2(width, BUTTON.y), Layout::right_to_left(Align::Center), add).inner
 }
 
+/// `window` for a dialog that lays itself out: what it holds goes to its edges. (The bar of its
+/// title is as high as any other's all the same.)
+pub fn to_the_edges<'a>(ctx: &egui::Context, window: egui::Window<'a>) -> egui::Window<'a> {
+    let frame = egui::Frame::window(&ctx.global_style());
+    let title = frame.inner_margin(egui::Margin::symmetric(theme::pick(8, 0), theme::pick(6, 0)));
+    window.frame(frame.inner_margin(0.0)).title_frame(title)
+}
+
+/// The foot of such a dialog, whose insides are `content`: from `top` down to the window's own
+/// edge, a little below what is laid out. On Classic a bar of its own.
+pub fn foot(ui: &Ui, content: egui::Rect, top: f32) -> egui::Rect {
+    let end = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id)).map_or(0.0, |w| w.bottom() - 1.0);
+    let foot = egui::Rect::from_min_max(egui::pos2(content.left(), top), egui::pos2(content.right(), end.max(content.bottom())));
+    if theme::classic() {
+        let round = ui.visuals().window_corner_radius;
+        ui.painter().rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, ..round }, theme::two(0, 0x2E2E2E));
+        ui.painter().line_segment([egui::pos2(foot.left(), top + 0.5), egui::pos2(foot.right(), top + 0.5)], Stroke::new(1.0, theme::RULE()));
+    }
+    foot
+}
+
 /// OK and Cancel, as one dialog has them.
 struct Row<'a> {
     ok: &'a str,
     cancel: &'a str,
     enabled: bool,
     blue: bool,
+    /// A list that is open may be its own: Enter picks from that.
+    lists: bool,
 }
 
 impl Default for Row<'_> {
     fn default() -> Self {
-        Self { ok: "OK", cancel: "Cancel", enabled: true, blue: false }
+        Self { ok: "OK", cancel: "Cancel", enabled: true, blue: false, lists: true }
     }
 }
 
@@ -249,7 +278,7 @@ impl Row<'_> {
             let (return_key, escape) = ui.input(|i| (i.key_pressed(Key::Enter) && i.modifiers.is_none(), i.key_pressed(Key::Escape)));
             // Enter on another button presses that one, as in Qt.
             let free = ui.memory(|m| m.focused()).is_none_or(|id| egui::TextEdit::load_state(ui.ctx(), id).is_some());
-            accepted |= self.enabled && return_key && free && !egui::Popup::is_any_open(ui.ctx());
+            accepted |= self.enabled && return_key && free && !(self.lists && egui::Popup::is_any_open(ui.ctx()));
             cancelled |= escape;
         }
         match (cancelled, accepted) {

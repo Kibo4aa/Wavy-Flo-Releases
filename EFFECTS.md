@@ -1,4 +1,4 @@
-# Every effect in Wavy-Flo RS 0.58.0
+# Every effect in Wavy-Flo RS 0.58.1
 
 **236 effects in 13 categories, with 2,147 settings to change and to keyframe.** Each picture below is drawn by Wavy-Flo itself: the first square is the layer without an effect, the others wear one effect each.
 
@@ -45,7 +45,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Sharpen** | Crisper edges, with a threshold that leaves noise alone. |
 | **Channel Blur** | Red, green, blue and alpha, each blurred by its own amount. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Color Correction
 
@@ -80,7 +80,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Color Cycle** | A palette running through the picture, round and round. |
 | **Duotone** | Two inks: one for the shadows, one for the light. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Stylize
 
@@ -139,7 +139,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Advanced Glow** | A glow with a threshold and colours of its own, which can loop. |
 | **Soft Bloom** | What is bright blooms softly. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Noise & Distort
 
@@ -181,7 +181,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Fractal Noise** | Eight kinds of fractal noise for clouds, smoke, light and texture. |
 | **Turbulent Displace** | Flags, water, heat: pushed about by turbulence in nine ways. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Transition
 
@@ -210,7 +210,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Shards** | Broken like glass, with force and gravity, or coming back together. |
 | **Dust Away** | Blown away as dust. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Generate
 
@@ -241,7 +241,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Flow Gradient** | Colours flowing like silk, in flat bands, in paper layers or in contour lines. |
 | **Gradient Ramp** | As many colours as you like: straight, round, by angle, reflected or as a diamond. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Keying
 
@@ -262,7 +262,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Remove Color Matting** | Takes the black or white fringe off soft edges. |
 | **Difference Key** | Takes out all that is the same as in an empty shot. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Compositing
 
@@ -277,7 +277,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Match Colors** | Takes on another layer's light and colour. |
 | **Grain from Layer** | Takes on another layer's grain. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Text
 
@@ -288,7 +288,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Timecode** | Timecode, frames or seconds, burnt in. |
 | **Text Along Path** | Text round a circle or along a mask. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Music Video
 
@@ -325,7 +325,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Audio Visualizer** | Bars, a line or dots that follow the sound, along a line or round a circle. |
 | **Pulse Rings** | Rings going out, by the clock or by the sound. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Time
 
@@ -341,7 +341,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Remove Flicker** | Evens out light that flickers. |
 | **Pixel Motion Blur** | Motion blur for footage that has none. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Simulation
 
@@ -361,7 +361,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Smoke** | Smoke rising from the layer's shape or its bright parts. |
 | **Rain on Glass** | Drops and runners on a window, with mist to wipe clear. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## Shadow Play
 
@@ -374,7 +374,7 @@ All of them are in **Effects & Presets**, or press **Ctrl+Space** and type a few
 | **Feather** | A feather with its quill, barbs and splits. |
 | **Solid** | An egg, ball, cone, cylinder, cube or ring, shaded by one light. |
 
-[↑ Up](#every-effect-in-wavy-flo-rs-0580)
+[↑ Up](#every-effect-in-wavy-flo-rs-0581)
 
 ## And effects of your own
 

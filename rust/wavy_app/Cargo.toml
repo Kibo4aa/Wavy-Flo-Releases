@@ -1,6 +1,6 @@
 [package]
 name = "wavy_app"
-version = "0.58.0"
+version = "0.58.1"
 edition = "2021"
 description = "Wavy-Flo all in Rust (ALL-RUST.md): the program"
 publish = false

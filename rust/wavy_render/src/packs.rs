@@ -2392,7 +2392,6 @@ pub fn grade_leading_eight_bit(
     if packs.is_empty() {
         return used;
     }
-    let context = context_for(32, w.b, w.scale, w.seconds, w.frame, None);
     let mut chain: Vec<(&PackEffect, *mut c_void)> = Vec::new();
     for name in order {
         let halo = match name.as_str() {
@@ -2416,7 +2415,10 @@ pub fn grade_leading_eight_bit(
         if idle(l, e, &values) {
             continue;
         }
-        // SAFETY: the effect's own function, its values.
+        // (And what it keeps in the project beside them: LUT Look's table. It takes a copy.)
+        let data = DataHold::new(l, e);
+        let context = context_for(32, w.b, w.scale, w.seconds, w.frame, Some(&data));
+        // SAFETY: the effect's own function, its values and its data, held for the call.
         let state = unsafe { prepare(values.as_ptr(), values.len() as i32, &context) };
         if !state.is_null() {
             chain.push((e, state));

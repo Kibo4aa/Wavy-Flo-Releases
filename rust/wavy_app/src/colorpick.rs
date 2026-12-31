@@ -1,20 +1,24 @@
-//! The program's colour dialog (color_picker.cpp): saturation and value in a
-//! square, hue and alpha strips, Hex, R G B A and H S V, an eyedropper for
-//! anywhere on screen, a row of set colours, OK and Cancel. As pickColorLive
-//! does, what is picked is seen at once; Cancel puts it all back, and OK makes
-//! one undo step of it.
+//! The program's colour dialog, laid out as After Effects CS6 lays out its own: a
+//! square of colours with a strip beside it (another for alpha, where a colour
+//! has one), the new colour over the one there was, the numbers of H S B and
+//! R G B, each with a mark that puts it on the strip, and the hex; under them a
+//! row of set colours and one of those picked lately. An eyedropper takes a
+//! colour from anywhere on screen. What is picked is seen at once; Cancel puts
+//! it all back, and OK makes one undo step of it (pickColorLive).
 //!
 //! A widget showing a colour calls [`edit`]; the answer comes back to it as its
 //! own [`Edit`]. A command has no widget: it leaves an [`Ask`] in
 //! `State::colour_ask`. [`show`] draws the dialog once a frame.
 
-use eframe::egui::{self, pos2, vec2, Color32, CursorIcon, Id, Key, Mesh, Modifiers, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
+use eframe::egui::emath::GuiRounding as _;
+use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use wavy_core::project::Scene;
 
 use crate::app::State;
 use crate::modal::ShowModal as _;
-use crate::params::Edit;
+use crate::params::{number_at, Edit, Num};
 use crate::theme::{self, hex};
+use crate::touch::small;
 
 /// A command's colour (a menu item has no swatch to answer to). `set` puts one
 /// where it belongs, taking no undo step of its own. With `project` it is the
@@ -145,8 +149,7 @@ struct Session {
     project: bool,
     /// The last frame its widget asked after it.
     seen: u64,
-    /// The hex field's text while it is typed in.
-    hex: Option<String>,
+    hex: Option<Typed>,
     sampling: bool,
 }
 
@@ -255,7 +258,7 @@ pub fn show(ctx: &egui::Context, s: &mut State) {
         // In front of all: of another dialog, a script's, the bar of the letters
         // typed.
         let window = egui::Window::new(title).id(Id::unique("colour dialog window")).order(egui::Order::Foreground);
-        let shown = window.collapsible(false).resizable(false).open(&mut open).show_modal(ctx, |ui| answer = contents(ui, &mut d));
+        let shown = crate::modal::to_the_edges(ctx, window).collapsible(false).resizable(false).open(&mut open).show_modal(ctx, |ui| answer = contents(ui, &mut d));
         if let Some(shown) = shown {
             crate::modal::keep_on_top(ctx, shown.response.layer_id);
         }
@@ -328,31 +331,248 @@ pub fn show(ctx: &egui::Context, s: &mut State) {
     ctx.data_mut(|m| m.insert_temp(key(), d));
 }
 
+/// One of the numbers a colour is told in. The one whose mark is on is what the strip goes
+/// through; the square shows the two it leaves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Hue,
+    Saturation,
+    Brightness,
+    Red,
+    Green,
+    Blue,
+}
+
+const PARTS: [Part; 6] = [Part::Hue, Part::Saturation, Part::Brightness, Part::Red, Part::Green, Part::Blue];
+
+impl Part {
+    /// Its letter and its name, the most it goes to and its unit.
+    fn told(self) -> (&'static str, &'static str, f64, &'static str) {
+        match self {
+            Part::Hue => ("H", "Hue", 360.0, "\u{b0}"),
+            Part::Saturation => ("S", "Saturation", 100.0, "%"),
+            Part::Brightness => ("B", "Brightness", 100.0, "%"),
+            Part::Red => ("R", "Red", 255.0, ""),
+            Part::Green => ("G", "Green", 255.0, ""),
+            Part::Blue => ("B", "Blue", 255.0, ""),
+        }
+    }
+
+    /// What goes across the square, and up it, while the strip goes through this one.
+    fn others(self) -> [Part; 2] {
+        match self {
+            Part::Hue => [Part::Saturation, Part::Brightness],
+            Part::Saturation => [Part::Hue, Part::Brightness],
+            Part::Brightness => [Part::Hue, Part::Saturation],
+            Part::Red => [Part::Blue, Part::Green],
+            Part::Green => [Part::Blue, Part::Red],
+            Part::Blue => [Part::Red, Part::Green],
+        }
+    }
+
+    /// Which of a colour's bytes it is, where it is one.
+    fn channel(self) -> Option<usize> {
+        [Part::Red, Part::Green, Part::Blue].iter().position(|p| *p == self)
+    }
+
+    /// How much of it `c` has, 0 to 1.
+    fn of(self, c: &Hsva) -> f64 {
+        match self {
+            Part::Hue => c.h,
+            Part::Saturation => c.s,
+            Part::Brightness => c.v,
+            _ => self.channel().map_or(0.0, |i| f64::from(c.rgba()[i]) / 255.0),
+        }
+    }
+
+    fn put(self, c: &mut Hsva, to: f64) {
+        match self {
+            Part::Hue => c.h = to,
+            Part::Saturation => c.s = to,
+            Part::Brightness => c.v = to,
+            _ => {
+                let mut all = c.rgba();
+                if let Some(i) = self.channel() {
+                    all[i] = byte(to);
+                }
+                c.set(all);
+            }
+        }
+    }
+
+    /// The number it is written as: whole, and a whole turn of hue is none.
+    fn number(self, c: &Hsva) -> f64 {
+        let most = self.told().2;
+        let v = (self.of(c) * most).round();
+        if self == Part::Hue { v % most } else { v }
+    }
+
+    fn put_number(self, c: &mut Hsva, v: f64) {
+        let most = self.told().2;
+        self.put(c, if self == Part::Hue { v.rem_euclid(most) / most } else { v / most });
+    }
+}
+
+/// The part the strip goes through, the same one the next time a colour is picked.
+fn on_strip(ctx: &egui::Context) -> Part {
+    let id = Id::unique("the colour dialog's strip");
+    if let Some(part) = ctx.data(|d| d.get_temp::<Part>(id)) {
+        return part;
+    }
+    let part = match wavy_script::settings::app_get("colour", "strip") {
+        wavy_script::V::Str(t) if !cfg!(test) => PARTS.into_iter().find(|p| p.told().1 == t.to_string()),
+        _ => None,
+    };
+    let part = part.unwrap_or(Part::Hue);
+    ctx.data_mut(|d| d.insert_temp(id, part));
+    part
+}
+
+fn put_on_strip(ctx: &egui::Context, part: Part) {
+    ctx.data_mut(|d| d.insert_temp(Id::unique("the colour dialog's strip"), part));
+    if !cfg!(test) {
+        wavy_script::settings::app_set("colour", "strip", &wavy_script::V::from(part.told().1));
+    }
+}
+
+/// How far the dialog's insides stay from its edges, and how high its foot is: as Main
+/// Settings has them.
+const EDGE: f32 = 16.0;
+const TOP: f32 = 14.0;
+const FOOT: f32 = 46.0;
+
+/// Where all of it stands, from the corner of what the window holds.
+struct Lay {
+    size: Vec2,
+    square: Rect,
+    strip: Rect,
+    alpha: Option<Rect>,
+    /// The colour as it will be over the colour as it was.
+    new: Rect,
+    current: Rect,
+    dropper: Option<Rect>,
+    /// The column of the marks, the letters and the numbers, and the middle of each of its
+    /// lines: H S B, R G B, A and #.
+    column: f32,
+    lines: [f32; 8],
+    pitch: f32,
+    /// How much of its line a number takes, and a finger with it.
+    room: f32,
+    /// The rows of the set colours, and of those picked lately: how many are side by side, and
+    /// how high a row is.
+    set: Rect,
+    lately: Option<Rect>,
+    across: usize,
+    tile: f32,
+    foot: f32,
+}
+
+/// `upright`: on a phone held upright, where all is as wide as it can be and there is height
+/// to spare.
+fn lay(alpha: bool, dropper: bool, lately: usize, upright: bool) -> Lay {
+    let at = |x: f32, y: f32, wide: f32, high: f32| Rect::from_min_size(pos2(x, y), vec2(wide, high));
+    // The lines first, for the square is as high as they need: farther apart on a phone,
+    // where a finger is to find them, and closer where there is one more.
+    let (first, pitch, gap) = match (upright, alpha) {
+        (true, _) => (118.0, 25.0, 31.0),
+        (_, true) => (112.0, 19.0, 24.0),
+        _ => (116.0, 21.0, 28.0),
+    };
+    // (Two rows of larger ones there.)
+    let (across, tile, room) = if upright { (PRESETS.len() / 2, 28.0, pitch) } else { (PRESETS.len(), 19.0, 18.0) };
+    let mut lines = [first; 8];
+    for k in 1..lines.len() {
+        // Before R, before A and before #; without an A the # stands in its place.
+        let by = if !alpha && k == 7 { 0.0 } else if matches!(k, 3 | 6 | 7) { gap } else { pitch };
+        lines[k] = lines[k - 1] + by;
+    }
+    let high: f32 = if upright { lines[7] } else { 256.0 };
+    let square = at(EDGE, TOP, 256.0, high);
+    let strip = at(square.right() + 17.0, TOP, 20.0, high);
+    let last = strip.translate(vec2(if alpha { 42.0 } else { 0.0 }, 0.0));
+    let column = last.right() + 21.0;
+    let right = column + 104.0;
+    let new = at(column, 28.0, if dropper { 68.0 } else { right - column }, 26.0);
+    let wide = right - EDGE;
+    let rows = |count: usize| count.div_ceil(across) as f32 * tile;
+    let set = at(EDGE, square.bottom() + TOP, wide, rows(PRESETS.len()));
+    let lately = (lately > 0).then(|| at(EDGE, set.bottom() + 5.0, wide, rows(lately)));
+    let foot = lately.unwrap_or(set).bottom() + TOP;
+    Lay {
+        size: vec2(right + EDGE, foot + FOOT),
+        square,
+        strip,
+        alpha: alpha.then_some(last),
+        new,
+        current: new.translate(vec2(0.0, new.height())),
+        dropper: dropper.then(|| at(right - 24.0, new.bottom() - 12.0, 24.0, 24.0)),
+        column,
+        lines,
+        pitch,
+        room,
+        set,
+        lately,
+        across,
+        tile,
+        foot,
+    }
+}
+
+/// The numbers' own column, after the marks and their letters.
+const LETTERS: f32 = 17.0;
+const NUMBERS: f32 = 36.0;
+
 /// The dialog's insides; Some once OK or Cancel is pressed.
 fn contents(ui: &mut Ui, d: &mut Session) -> Option<bool> {
-    let inner = egui::Margin { left: 8, right: 8, top: 8, bottom: 4 };
-    egui::Frame::new()
-        .inner_margin(inner)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(10.0, 5.0);
-            ui.horizontal_top(|ui| {
-                field(ui, &mut d.hsva);
-                strip(ui, &mut d.hsva, false);
-                if d.alpha {
-                    strip(ui, &mut d.hsva, true);
-                }
-                ui.vertical(|ui| boxes(ui, d));
-            });
-            ui.add_space(7.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
-                presets(ui, d);
-            });
-            recent_row(ui, d);
-            ui.add_space(7.0);
-            crate::modal::ok_cancel_plain(ui, "OK")
-        })
-        .inner
+    let lately = offered(recent(ui.ctx()), d.alpha);
+    let screen = ui.ctx().content_rect();
+    let upright = small::now() && screen.height() > screen.width();
+    let lay = lay(d.alpha, sample::HERE && crate::touch::folder().is_none(), lately.len(), upright);
+    let (content, _) = ui.allocate_exact_size(lay.size, Sense::hover());
+    // (On whole pixels, for the marks and the arrows to be as sharp as the lines.)
+    let by = content.min.round_to_pixels(ui.pixels_per_point()).to_vec2();
+    #[cfg(test)]
+    ui.data_mut(|m| m.insert_temp(Id::unique("the colour dialog's corner"), by));
+    let id = Id::unique("colour dialog parts");
+    let part = on_strip(ui.ctx());
+    let was = d.hsva;
+
+    square(ui, lay.square.translate(by), id.with("square"), &mut d.hsva, part);
+    let mut at = part.of(&d.hsva);
+    if strip(ui, lay.strip.translate(by), id.with("strip"), &mut at, &through(d.hsva, part)) {
+        part.put(&mut d.hsva, at);
+    }
+    if let Some(rect) = lay.alpha {
+        let [r, g, b, _] = d.hsva.rgba();
+        let stops = [Color32::from_rgba_unmultiplied(r, g, b, 0), Color32::from_rgb(r, g, b)];
+        strip(ui, rect.translate(by), id.with("alpha"), &mut d.hsva.a, &stops);
+    }
+    patches(ui, &lay, by, d);
+    if let Some(rect) = lay.dropper {
+        dropper(ui, rect.translate(by), id.with("dropper"), &mut d.sampling);
+    }
+    numbers(ui, &lay, by, id, d, part);
+    for (rect, colours, words) in [(Some(lay.set), PRESETS.map(opaque).to_vec(), ""), (lay.lately, lately, "Picked lately: ")] {
+        let Some(rect) = rect else { continue };
+        if let Some(c) = tiles(ui, rect.translate(by), &lay, id.with(("tiles", words)), &colours, words, d.alpha) {
+            // (A set colour has no alpha of its own to give.)
+            let a = if words.is_empty() { byte(d.hsva.a) } else { c[3] };
+            d.hsva.set([c[0], c[1], c[2], if d.alpha { a } else { 255 }]);
+        }
+    }
+    // Changed by anything but its own typing, the hex is no longer typed in.
+    if d.hsva.rgba() != was.rgba() {
+        d.hex = None;
+    }
+    hex_line(ui, &lay, by, d);
+
+    let foot = crate::modal::foot(ui, content, content.top() + lay.foot);
+    let wide = 2.0 * crate::modal::BUTTON.x + 8.0;
+    let top = (foot.center().y - crate::modal::BUTTON.y / 2.0).round() - 4.0;
+    let row = Rect::from_min_size(pos2(content.right() - EDGE - wide, top), vec2(wide, crate::modal::BUTTON.y + 4.0));
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(row));
+    inside.spacing_mut().item_spacing.x = 8.0;
+    crate::modal::ok_cancel_without_lists(&mut inside, "OK")
 }
 
 /// The marker's place in `rect` for a fraction across it.
@@ -365,246 +585,306 @@ fn fraction(p: f32, min: f32, size: f32) -> f64 {
     f64::from(((p - min) / (size - 1.0).max(1.0)).clamp(0.0, 1.0))
 }
 
-/// Saturation across, value down, for one hue (SaturationField).
-fn field(ui: &mut Ui, c: &mut Hsva) {
-    let (rect, response) = ui.allocate_exact_size(vec2(248.0, 196.0), Sense::click_and_drag());
-    if let Some(p) = response.interact_pointer_pos() {
-        c.s = fraction(p.x, rect.left(), rect.width());
-        c.v = 1.0 - fraction(p.y, rect.top(), rect.height());
+fn opaque(value: u32) -> [u8; 4] {
+    let [_, r, g, b] = value.to_be_bytes();
+    [r, g, b, 255]
+}
+
+fn solid([r, g, b, _]: [u8; 4]) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// The line round a field of colours, outside it: dark on Classic, as a swatch's.
+fn line() -> Color32 {
+    theme::two(0x55595F, 0x1E1E1E)
+}
+
+fn framed(painter: &egui::Painter, rect: Rect) {
+    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, line()), StrokeKind::Outside);
+}
+
+/// The checks that show through what is clear (checkerTile).
+fn checks(painter: &egui::Painter, rect: Rect) {
+    const SIDE: f32 = 5.0;
+    painter.rect_filled(rect, 0.0, theme::two(0x3A3D43, 0x484848));
+    let lighter = theme::two(0x4A4E55, 0x646464);
+    for row in 0..(rect.height() / SIDE).ceil() as u32 {
+        for column in (row % 2..(rect.width() / SIDE).ceil() as u32).step_by(2) {
+            let square = Rect::from_min_size(rect.min + vec2(column as f32, row as f32) * SIDE, vec2(SIDE, SIDE));
+            painter.rect_filled(square.intersect(rect), 0.0, lighter);
+        }
     }
-    // A grid: at one hue the colour is nearly linear between its points.
-    const N: u32 = 16;
+}
+
+/// A colour as it is seen: over checks where it is clear.
+fn patch(painter: &egui::Painter, rect: Rect, c: [u8; 4]) {
+    if c[3] < 255 {
+        checks(painter, rect);
+    }
+    painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
+}
+
+/// The square of `part`: all the colours that have as much of it as `c` has.
+fn shades(rect: Rect, c: Hsva, part: Part) -> Mesh {
+    let [across, up] = part.others();
+    // Between two corners a colour goes straight: that is right for red, green and blue, near
+    // enough for a sixteenth of the rest, and hue turns a corner at every sixth.
+    let (columns, rows) = match part {
+        Part::Hue => (16, 16),
+        Part::Saturation | Part::Brightness => (36, 16),
+        _ => (1, 1),
+    };
     let mut mesh = Mesh::default();
-    for j in 0..=N {
-        for i in 0..=N {
-            let (s, v) = (f64::from(i) / f64::from(N), 1.0 - f64::from(j) / f64::from(N));
-            let [r, g, b] = rgb(c.h, s, v);
-            let at = pos2(rect.left() + rect.width() * i as f32 / N as f32, rect.top() + rect.height() * j as f32 / N as f32);
-            mesh.colored_vertex(at, Color32::from_rgb(r, g, b));
+    for j in 0..=rows {
+        for i in 0..=columns {
+            let (x, y) = (f64::from(i) / f64::from(columns), f64::from(j) / f64::from(rows));
+            let mut at = c;
+            across.put(&mut at, x);
+            up.put(&mut at, 1.0 - y);
+            mesh.colored_vertex(rect.min + vec2(rect.width() * x as f32, rect.height() * y as f32), solid(at.rgba()));
         }
     }
-    for j in 0..N {
-        for i in 0..N {
-            let a = j * (N + 1) + i;
-            mesh.add_triangle(a, a + 1, a + N + 2);
-            mesh.add_triangle(a, a + N + 2, a + N + 1);
+    for j in 0..rows {
+        for i in 0..columns {
+            let a = j * (columns + 1) + i;
+            mesh.add_triangle(a, a + 1, a + columns + 2);
+            mesh.add_triangle(a, a + columns + 2, a + columns + 1);
         }
+    }
+    mesh
+}
+
+fn square(ui: &mut Ui, rect: Rect, id: Id, c: &mut Hsva, part: Part) {
+    let [across, up] = part.others();
+    let response = ui.interact(rect, id, Sense::click_and_drag());
+    if let Some(p) = response.interact_pointer_pos() {
+        across.put(c, fraction(p.x, rect.left(), rect.width()));
+        up.put(c, 1.0 - fraction(p.y, rect.top(), rect.height()));
     }
     let painter = ui.painter();
-    painter.add(Shape::mesh(mesh));
+    framed(painter, rect);
+    painter.add(Shape::mesh(shades(rect, *c, part)));
     // Two rings, so the marker shows on light and on dark.
-    let at = pos2(along(rect.left(), rect.width(), c.s), along(rect.top(), rect.height(), 1.0 - c.v));
-    painter.circle_stroke(at, 6.5, Stroke::new(1.0, Color32::from_black_alpha(190)));
-    painter.circle_stroke(at, 5.2, Stroke::new(1.6, Color32::from_white_alpha(230)));
-    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, hex(0x6F7783)), StrokeKind::Inside);
+    let at = pos2(along(rect.left(), rect.width(), across.of(c)), along(rect.top(), rect.height(), 1.0 - up.of(c)));
+    painter.circle_stroke(at, 6.3, Stroke::new(1.0, Color32::from_black_alpha(170)));
+    painter.circle_stroke(at, 5.2, Stroke::new(1.4, Color32::WHITE));
     response.on_hover_cursor(CursorIcon::Crosshair);
 }
 
-/// A vertical strip: hue, or the colour's own alpha (Strip).
-fn strip(ui: &mut Ui, c: &mut Hsva, alpha: bool) {
-    let (rect, response) = ui.allocate_exact_size(vec2(22.0, 196.0), Sense::click_and_drag());
-    if let Some(p) = response.interact_pointer_pos() {
-        let at = fraction(p.y, rect.top(), rect.height());
-        if alpha {
-            c.a = 1.0 - at;
-        } else {
-            c.h = at;
-        }
-    }
-    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    let gradient = |stops: &[Color32]| {
-        let mut mesh = Mesh::default();
-        let step = rect.height() / (stops.len() - 1) as f32;
-        for (i, colour) in stops.iter().enumerate() {
-            let y = rect.top() + step * i as f32;
-            mesh.colored_vertex(pos2(rect.left(), y), *colour);
-            mesh.colored_vertex(pos2(rect.right(), y), *colour);
-        }
-        for i in 0..stops.len() as u32 - 1 {
-            let a = i * 2;
-            mesh.add_triangle(a, a + 1, a + 3);
-            mesh.add_triangle(a, a + 3, a + 2);
-        }
-        Shape::mesh(mesh)
+/// The colours the strip goes through, from its foot up: `c` with none of `part` to all of it.
+/// (Every hue is shown at its fullest.)
+fn through(c: Hsva, part: Part) -> Vec<Color32> {
+    let steps = if part == Part::Hue { 6 } else { 1 };
+    let shade = |k: i32| {
+        let mut at = if part == Part::Hue { Hsva { h: 0.0, s: 1.0, v: 1.0, a: 1.0 } } else { c };
+        part.put(&mut at, f64::from(k) / f64::from(steps));
+        solid(at.rgba())
     };
-    if alpha {
-        // The checks showing through (checkerTile).
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(0x3A, 0x3D, 0x43));
-        for (row, y) in std::iter::successors(Some(rect.top()), |y| Some(y + 8.0)).take_while(|&y| y < rect.bottom()).enumerate() {
-            for (column, x) in std::iter::successors(Some(rect.left()), |x| Some(x + 8.0)).take_while(|&x| x < rect.right()).enumerate() {
-                if (row + column) % 2 == 0 {
-                    painter.rect_filled(Rect::from_min_size(pos2(x, y), vec2(8.0, 8.0)), 0.0, Color32::from_rgb(0x4A, 0x4E, 0x55));
-                }
-            }
-        }
-        let [r, g, b, _] = c.rgba();
-        painter.add(gradient(&[Color32::from_rgb(r, g, b), Color32::from_rgba_unmultiplied(r, g, b, 0)]));
-    } else {
-        let stops: Vec<Color32> = (0..=6).map(|i| rgb(f64::from(i) / 6.0, 1.0, 1.0)).map(|[r, g, b]| Color32::from_rgb(r, g, b)).collect();
-        painter.add(gradient(&stops));
+    (0..=steps).map(shade).collect()
+}
+
+/// A strip of colours, the first of `stops` at its foot, with an arrow at each side where `at`
+/// is, 0 at its foot and 1 at its head. True while it is moved.
+fn strip(ui: &mut Ui, rect: Rect, id: Id, at: &mut f64, stops: &[Color32]) -> bool {
+    let response = ui.interact(rect.expand2(vec2(9.0, 4.0)), id, Sense::click_and_drag());
+    let pressed = response.interact_pointer_pos();
+    if let Some(p) = pressed {
+        *at = 1.0 - fraction(p.y, rect.top(), rect.height());
     }
-    painter.rect_stroke(rect, 0.0, Stroke::new(1.0, hex(0x6F7783)), StrokeKind::Inside);
-    let y = along(rect.top(), rect.height(), if alpha { 1.0 - c.a } else { c.h });
-    let line = [pos2(rect.left() + 1.0, y), pos2(rect.right() - 1.0, y)];
-    painter.line_segment(line, Stroke::new(3.0, Color32::from_black_alpha(190)));
-    painter.line_segment(line, Stroke::new(1.4, Color32::WHITE));
+    let painter = ui.painter();
+    framed(painter, rect);
+    if stops.iter().any(|c| !c.is_opaque()) {
+        checks(painter, rect);
+    }
+    let mut mesh = Mesh::default();
+    let step = rect.height() / (stops.len() - 1) as f32;
+    for (i, colour) in stops.iter().rev().enumerate() {
+        let y = rect.top() + step * i as f32;
+        mesh.colored_vertex(pos2(rect.left(), y), *colour);
+        mesh.colored_vertex(pos2(rect.right(), y), *colour);
+    }
+    for i in 0..stops.len() as u32 - 1 {
+        let a = i * 2;
+        mesh.add_triangle(a, a + 1, a + 3);
+        mesh.add_triangle(a, a + 3, a + 2);
+    }
+    painter.add(Shape::mesh(mesh));
+    let y = along(rect.top(), rect.height(), 1.0 - *at) + 0.5;
+    let ink = hex(if response.hovered() || pressed.is_some() { 0xFFFFFF } else { 0xC8CCD8 });
+    for (x, way) in [(rect.left() - 2.0, -1.0), (rect.right() + 2.0, 1.0)] {
+        painter.add(Shape::convex_polygon(vec![pos2(x, y), pos2(x + 6.0 * way, y - 4.5 * way), pos2(x + 6.0 * way, y + 4.5 * way)], ink, Stroke::NONE));
+    }
     response.on_hover_cursor(CursorIcon::PointingHand);
+    pressed.is_some()
 }
 
-/// Hex and the eyedropper, R G B A, H S V.
-fn boxes(ui: &mut Ui, d: &mut Session) {
-    egui::Grid::new("colour dialog boxes").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-        ui.label("Hex");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let mut text = d.hex.clone().unwrap_or_else(|| hex_of(d.hsva.rgba(), d.alpha));
-            let line = ui.add_sized([96.0, 22.0], egui::TextEdit::singleline(&mut text).id(Id::unique("colour hex")));
-            if line.changed() {
-                if let Some(mut c) = colour_from_hex(&text) {
-                    if !d.alpha {
-                        c[3] = 255;
-                    }
-                    d.hsva.set(c);
-                }
-                d.hex = Some(text);
-            } else if !line.has_focus() {
-                d.hex = None;
-            }
-            dropper(ui, &mut d.sampling);
-        });
-        ui.end_row();
-        let mut channels = d.hsva.rgba();
-        let mut typed = false;
-        for (i, name) in ["R", "G", "B", "A"].into_iter().take(if d.alpha { 4 } else { 3 }).enumerate() {
-            ui.label(name);
-            let mut v = i32::from(channels[i]);
-            if spin(ui, Id::unique(("colour channel", i)), &mut v, 255, "", false) {
-                channels[i] = v as u8;
-                typed = true;
-            }
-            ui.end_row();
-        }
-        if typed {
-            d.hsva.set(channels);
-            d.hex = None;
-        }
-        let mut hsv = [(d.hsva.h * 360.0).round() as i32 % 360, (d.hsva.s * 100.0).round() as i32, (d.hsva.v * 100.0).round() as i32];
-        let mut turned = false;
-        for (i, (name, max, suffix)) in [("H", 359, "\u{b0}"), ("S", 100, " %"), ("V", 100, " %")].into_iter().enumerate() {
-            ui.label(name);
-            turned |= spin(ui, Id::unique(("colour hsv", i)), &mut hsv[i], max, suffix, i == 0);
-            ui.end_row();
-        }
-        if turned {
-            d.hsva.h = f64::from(hsv[0]) / 360.0;
-            d.hsva.s = f64::from(hsv[1]) / 100.0;
-            d.hsva.v = f64::from(hsv[2]) / 100.0;
-            d.hex = None;
-        }
-    });
+/// The words of the dialog, as large as the others'.
+fn words() -> FontId {
+    FontId::proportional(theme::pick(11.5, 12.0))
 }
 
-/// A QSpinBox as Dark's stylesheet draws it: the number in blue, arrows at its
-/// right; typed, stepped by the arrows, Up and Down, or the wheel.
-fn spin(ui: &mut Ui, id: Id, value: &mut i32, max: i32, suffix: &str, wrap: bool) -> bool {
-    let (rect, _) = ui.allocate_exact_size(vec2(128.0, 22.0), Sense::hover());
-    let arrows = Rect::from_min_max(pos2(rect.right() - 17.0, rect.top() + 1.0), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
-    let place = Rect::from_min_max(rect.min + vec2(3.0, 1.0), pos2(arrows.left() - 2.0, rect.bottom() - 1.0));
-    let field = id.with("field");
-    let focused = ui.memory(|m| m.has_focus(field));
-    let hovered = ui.rect_contains_pointer(rect);
-    let (back, edge) = if focused {
-        (0x181818, 0x2D8CFF)
-    } else if hovered {
-        (0x222222, 0x404040)
-    } else {
-        (0x181818, 0x303030)
+/// The colour as it will be over the colour as it was, which a click goes back to.
+fn patches(ui: &mut Ui, lay: &Lay, by: Vec2, d: &mut Session) {
+    let (new, current) = (lay.new.translate(by), lay.current.translate(by));
+    let back = ui.interact(current, Id::unique("colour as it was"), Sense::click());
+    let back = back.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("The colour it had: click to go back to it");
+    if back.clicked() {
+        d.hsva.set(d.original);
+    }
+    let painter = ui.painter();
+    framed(painter, new.union(current));
+    patch(painter, new, d.hsva.rgba());
+    patch(painter, current, d.original);
+    let quiet = theme::two(0x8E8E8E, 0xA2A2A2);
+    painter.text(pos2(new.center().x, new.top() - 8.5), Align2::CENTER_CENTER, "new", words(), quiet);
+    let ink = if back.hovered() { theme::TEXT() } else { quiet };
+    painter.text(pos2(current.center().x, current.bottom() + 8.5), Align2::CENTER_CENTER, "current", words(), ink);
+}
+
+/// H S B, R G B and A: a mark that puts it on the strip, its letter, and its number, dragged
+/// or typed.
+fn numbers(ui: &mut Ui, lay: &Lay, by: Vec2, id: Id, d: &mut Session, part: Part) {
+    let left = lay.column + by.x;
+    let right = lay.size.x - EDGE + by.x;
+    let ink = theme::two(0xC0C4D4, 0xBEBEBE);
+    let line_at = |k: usize| Rect::from_x_y_ranges(left..=right, lay.lines[k] + by.y - lay.pitch / 2.0..=lay.lines[k] + by.y + lay.pitch / 2.0);
+    // (The number's own room, whatever it is.)
+    let number = |ui: &mut Ui, line: Rect, k: usize, v: &mut f64, spec: &Num, wraps: bool| {
+        let room = Rect::from_center_size(line.center(), vec2(line.width(), lay.room));
+        let room = room.with_min_x(line.left() + NUMBERS).with_max_x(line.left() + NUMBERS + 44.0);
+        let mut changed = number_at(ui, room, id.with(("number", k)), v, spec).changed;
+        // The wheel steps it, as it does a spin box.
+        if ui.rect_contains_pointer(line) {
+            let turned: f32 = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum());
+            if turned != 0.0 {
+                let to = *v + f64::from(turned.signum());
+                *v = if wraps { to } else { spec.fit(to) };
+                changed = true;
+            }
+        }
+        changed
     };
+    for (k, own) in PARTS.into_iter().enumerate() {
+        let line = line_at(k);
+        let (letter, name, most, unit) = own.told();
+        let mark = ui.interact(line.with_max_x(left + NUMBERS - 2.0), id.with(("mark", k)), Sense::click());
+        let mark = mark.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{name} on the strip, and the other two in the square"));
+        if mark.clicked() {
+            put_on_strip(ui.ctx(), own);
+        }
+        // (Level with the letters, which have more room under them than over them.)
+        let c = pos2(left + 5.0, line.center().y + 1.0);
+        let ring = hex(if mark.hovered() { 0xD8DCE6 } else { 0x7A8296 });
+        ui.painter().circle_stroke(c, 4.5, Stroke::new(1.0, ring));
+        if own == part {
+            ui.painter().circle_filled(c, 2.4, theme::accent());
+        }
+        ui.painter().text(pos2(left + LETTERS, line.center().y), Align2::LEFT_CENTER, letter, words(), if mark.hovered() { theme::TEXT() } else { ink });
+        // (Hue goes round and round.)
+        let turns = own == Part::Hue;
+        let spec = if turns { Num::new(-36000.0, 36000.0) } else { Num::new(0.0, most) };
+        let mut v = own.number(&d.hsva);
+        if number(ui, line, k, &mut v, &spec.decimals(0).suffix(unit).dialog(), turns) {
+            own.put_number(&mut d.hsva, v);
+        }
+    }
+    if lay.alpha.is_some() {
+        let line = line_at(6);
+        ui.painter().text(pos2(left + LETTERS, line.center().y), Align2::LEFT_CENTER, "A", words(), ink);
+        let mut v = (d.hsva.a * 100.0).round();
+        if number(ui, line, 6, &mut v, &Num::new(0.0, 100.0).decimals(0).suffix("%").dialog(), false) {
+            d.hsva.a = v / 100.0;
+        }
+    }
+}
+
+/// The hex while it is typed in.
+#[derive(Clone)]
+struct Typed {
+    text: String,
+    /// The colour before it.
+    before: Hsva,
+    fresh: bool,
+}
+
+/// # and the hex: written as a number is, and typed into as one.
+fn hex_line(ui: &mut Ui, lay: &Lay, by: Vec2, d: &mut Session) {
+    let y = lay.lines[7] + by.y;
+    let left = lay.column + by.x;
+    ui.painter().text(pos2(left + LETTERS, y), Align2::LEFT_CENTER, "#", words(), theme::two(0xC0C4D4, 0xBEBEBE));
+    let at = Rect::from_min_max(pos2(left + NUMBERS, y - 9.0), pos2(lay.size.x - EDGE + by.x, y + 9.0));
+    let id = Id::unique("colour hex");
+    let come = crate::params::tab_stop(ui, id, at);
+    let font = theme::pick(FontId::proportional(11.5), theme::semibold(13.0));
+    let written = hex_of(d.hsva.rgba(), d.alpha).split_off(1);
+    let Some(mut typed) = d.hex.take() else {
+        let room = at.expand2(vec2(0.0, (lay.room - at.height()) / 2.0));
+        let r = ui.interact(room, id.with("press"), Sense::click()).on_hover_cursor(CursorIcon::Text);
+        let r = r.on_hover_text(if d.alpha { "Click to type or paste a colour: RGB, RRGGBB or RRGGBBAA" } else { "Click to type or paste a colour: RGB or RRGGBB" });
+        ui.painter().text(at.left_center(), Align2::LEFT_CENTER, &written, font, hex(if r.hovered() { 0x59A5FF } else { 0x2D8CFF }));
+        if come || r.clicked() {
+            d.hex = Some(Typed { text: written, before: d.hsva, fresh: true });
+            ui.ctx().request_repaint();
+        }
+        return;
+    };
+    let field = at.expand2(vec2(2.0, 0.0)).with_max_x(at.right());
     if theme::classic() {
-        theme::field_box(ui.painter(), rect, focused);
+        theme::field_box(ui.painter(), field, true);
     } else {
-        ui.painter().rect(rect, 3.0, hex(back), Stroke::new(1.0, hex(edge)), StrokeKind::Inside);
+        ui.painter().rect(field, 3.0, hex(0x141517), Stroke::new(1.0, hex(0x2D8CFF)), StrokeKind::Inside);
     }
-    let mut text = ui.data(|d| d.get_temp::<String>(field)).filter(|_| focused).unwrap_or_else(|| format!("{value}{suffix}"));
-    let line = ui.put(place, egui::TextEdit::singleline(&mut text).id(field).frame(egui::Frame::NONE).font(theme::semibold(12.0)).text_color(hex(0x2D8CFF)).align(egui::Align2::LEFT_CENTER).desired_width(place.width()));
-    let mut new = *value;
+    ui.spacing_mut().interact_size.y = at.height();
+    let edit = egui::TextEdit::singleline(&mut typed.text).id(id).font(font).frame(egui::Frame::NONE).margin(egui::Margin::ZERO);
+    let line = ui.put(at, edit.text_color(hex(0xFFFFFF)).desired_width(at.width()).lock_focus(true).align(Align2::LEFT_CENTER));
+    if std::mem::take(&mut typed.fresh) {
+        line.request_focus();
+        let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&typed.text)));
+        egui::TextEdit::store_state(ui.ctx(), id, state);
+        d.hex = Some(typed);
+        return;
+    }
     if line.changed() {
-        let digits: String = text.chars().filter(char::is_ascii_digit).collect();
-        if let Some(n) = digits.parse::<i32>().ok().filter(|&n| n <= max) {
-            new = n;
+        if let Some(mut c) = colour_from_hex(&typed.text) {
+            if !d.alpha {
+                c[3] = 255;
+            }
+            d.hsva.set(c);
         }
-        ui.data_mut(|d| d.insert_temp(field, text));
-    } else if !line.has_focus() {
-        ui.data_mut(|d| d.remove::<String>(field));
     }
-    let mut step = 0;
-    let middle = arrows.center().y;
-    let halves = [(Rect::from_min_max(arrows.min, pos2(arrows.right(), middle)), 1), (Rect::from_min_max(pos2(arrows.left(), middle), arrows.max), -1)];
-    for (i, (half, by)) in halves.into_iter().enumerate() {
-        let arrow = ui.interact(half, id.with(("arrow", i)), Sense::click_and_drag());
-        if arrow.hovered() {
-            ui.painter().rect_filled(half, 2.0, hex(0x2C2C2C));
-        }
-        if held(ui, &arrow) {
-            step += by;
-        }
-        let c = half.center();
-        let d = by as f32;
-        ui.painter().add(Shape::convex_polygon(vec![c + vec2(-3.0, 1.5 * d), c + vec2(3.0, 1.5 * d), c + vec2(0.0, -2.0 * d)], hex(0xB0B4BE), Stroke::NONE));
+    let out = crate::params::typed_out(ui, id);
+    if out == Some(true) {
+        d.hsva = typed.before;
     }
-    if line.has_focus() {
-        ui.input_mut(|i| {
-            step += i32::from(i.consume_key(Modifiers::NONE, Key::ArrowUp));
-            step -= i32::from(i.consume_key(Modifiers::NONE, Key::ArrowDown));
-        });
-    }
-    if hovered {
-        let turned: f32 = ui.input(|i| {
-            i.events.iter().filter_map(|e| if let egui::Event::MouseWheel { delta, .. } = e { Some(delta.y) } else { None }).sum()
-        });
-        step += if turned > 0.0 { 1 } else if turned < 0.0 { -1 } else { 0 };
-    }
-    if step != 0 {
-        new = if wrap { (new + step).rem_euclid(max + 1) } else { (new + step).clamp(0, max) };
-        ui.data_mut(|d| d.remove::<String>(field));
-    }
-    let changed = new != *value;
-    *value = new;
-    changed
-}
-
-/// An arrow pressed steps once, and again and again while it is held down.
-fn held(ui: &Ui, arrow: &egui::Response) -> bool {
-    let id = arrow.id.with("repeat");
-    if !arrow.is_pointer_button_down_on() {
-        ui.data_mut(|d| d.remove::<f64>(id));
-        return false;
-    }
-    let now = ui.input(|i| i.time);
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-    let next = ui.data(|d| d.get_temp::<f64>(id));
-    let (step, again) = match next {
-        None => (true, now + 0.4),
-        Some(t) if now >= t => (true, now + 0.05),
-        Some(t) => (false, t),
-    };
-    ui.data_mut(|d| d.insert_temp(id, again));
-    step
-}
-
-/// The eyedropper's button, sunk while it is picking.
-fn dropper(ui: &mut Ui, sampling: &mut bool) {
-    let (rect, response) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
-    let (back, edge) = if *sampling {
-        (0x1C3A60, 0x2D8CFF)
-    } else if response.hovered() {
-        (0x32323C, 0x444450)
+    if out.is_some() || line.lost_focus() || line.clicked_elsewhere() || !line.has_focus() {
+        line.surrender_focus();
+        ui.ctx().request_repaint();
     } else {
-        (0x232328, 0x363636)
+        d.hex = Some(typed);
+    }
+}
+
+/// The eyedropper's button, on while it is picking.
+fn dropper(ui: &mut Ui, rect: Rect, id: Id, sampling: &mut bool) {
+    let response = ui.interact(rect, id, Sense::click());
+    let ink = if theme::classic() {
+        theme::button_face(ui.painter(), rect, theme::Press { on: *sampling, hovered: response.hovered(), down: response.is_pointer_button_down_on() });
+        theme::button_ink(*sampling, response.hovered(), true)
+    } else {
+        let (back, edge) = if *sampling {
+            (0x1C3A60, 0x2D8CFF)
+        } else if response.hovered() {
+            (0x32323C, 0x444450)
+        } else {
+            (0x232328, 0x363636)
+        };
+        ui.painter().rect(rect, 3.0, hex(back), Stroke::new(1.0, hex(edge)), StrokeKind::Inside);
+        hex(0xD9DDE5)
     };
-    ui.painter().rect(rect, 3.0, hex(back), Stroke::new(1.0, hex(edge)), StrokeKind::Inside);
-    eyedropper_icon(ui.painter(), rect.center(), hex(0xD9DDE5));
-    if response.on_hover_text("Pick a colour from anywhere on screen").clicked() && sample::start() {
+    eyedropper_icon(ui.painter(), rect.center(), ink);
+    let response = response.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Pick a colour from anywhere on screen");
+    if response.clicked() && sample::start() {
         *sampling = true;
     }
 }
@@ -631,20 +911,38 @@ fn eyedropper_icon(painter: &egui::Painter, centre: Pos2, ink: Color32) {
     part(&[(-1.3, 4.4), (1.3, 4.4), (0.0, 8.4)]);
 }
 
-/// The greys and primaries a project keeps coming back to.
-const PRESETS: [u32; 12] = [0x000000, 0x404040, 0x808080, 0xc0c0c0, 0xffffff, 0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x32ade6, 0x8175ee, 0xff2d95];
+/// The greys, and round the hues, that a project keeps coming back to.
+const PRESETS: [u32; 18] = [
+    0x000000, 0x202020, 0x404040, 0x606060, 0x808080, 0xa0a0a0, 0xc0c0c0, 0xe0e0e0, 0xffffff, //
+    0xff3b30, 0xff9500, 0xffcc00, 0x34c759, 0x00c7be, 0x32ade6, 0x2f6bff, 0x8175ee, 0xff2d95,
+];
 
-fn presets(ui: &mut Ui, d: &mut Session) {
-    for value in PRESETS {
-        let [_, r, g, b] = value.to_be_bytes();
-        let (rect, response) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-        ui.painter().rect(rect, 3.0, Color32::from_rgb(r, g, b), Stroke::new(1.0, hex(0x55595F)), StrokeKind::Inside);
-        if response.on_hover_text(format!("#{value:06x}")).clicked() {
-            let a = byte(d.hsva.a);
-            d.hsva.set([r, g, b, a]);
-            d.hex = None;
+/// Colours side by side in `rect`, a thin line between them; the one that was clicked.
+fn tiles(ui: &mut Ui, rect: Rect, lay: &Lay, id: Id, colours: &[[u8; 4]], words: &str, alpha: bool) -> Option<[u8; 4]> {
+    let mut picked = None;
+    let mut pointed = None;
+    let edge = |k: usize| (rect.left() + rect.width() * k as f32 / lay.across as f32).round();
+    for (k, &c) in colours.iter().enumerate() {
+        let (row, column) = (k / lay.across, k % lay.across);
+        let top = rect.top() + lay.tile * row as f32;
+        // (The line between two is what is left of the one before it.)
+        let gap = vec2(if column + 1 < lay.across { 1.0 } else { 0.0 }, if top + lay.tile < rect.bottom() - 1.0 { 1.0 } else { 0.0 });
+        let whole = Rect::from_min_max(pos2(edge(column), top), pos2(edge(column + 1), top + lay.tile));
+        let at = Rect::from_min_max(whole.min, whole.max - gap);
+        let r = ui.interact(whole, id.with(k), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        framed(ui.painter(), at);
+        patch(ui.painter(), at, c);
+        if r.hovered() {
+            pointed = Some(at);
+        }
+        if r.on_hover_text(format!("{words}{}", hex_of(c, alpha))).clicked() {
+            picked = Some(c);
         }
     }
+    if let Some(at) = pointed {
+        ui.painter().rect_stroke(at, 0.0, Stroke::new(1.0, theme::two(0xD8DCE6, 0xD8D8D8)), StrokeKind::Outside);
+    }
+    picked
 }
 
 /// How many of the colours last picked are kept: a row, as long as the set ones.
@@ -667,6 +965,19 @@ fn recent(ctx: &egui::Context) -> Vec<[u8; 4]> {
     kept
 }
 
+/// Those of `list` a dialog offers: one without an alpha offers a colour as it would give it,
+/// and once, however it was picked before.
+fn offered(list: Vec<[u8; 4]>, alpha: bool) -> Vec<[u8; 4]> {
+    let mut out: Vec<[u8; 4]> = Vec::with_capacity(list.len());
+    for [r, g, b, a] in list {
+        let c = [r, g, b, if alpha { a } else { 255 }];
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// `c` put first of `list`, once.
 fn noted(mut list: Vec<[u8; 4]>, c: [u8; 4]) -> Vec<[u8; 4]> {
     list.retain(|had| *had != c);
@@ -684,27 +995,6 @@ fn note_recent(ctx: &egui::Context, c: [u8; 4]) {
     ctx.data_mut(|d| d.insert_temp(recent_key(), list));
 }
 
-/// The colours last picked, in any dialog, under the set ones; nothing until
-/// there is one.
-fn recent_row(ui: &mut Ui, d: &mut Session) {
-    let list = recent(ui.ctx());
-    if list.is_empty() {
-        return;
-    }
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        for c in list {
-            let [r, g, b, a] = c;
-            let (rect, response) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-            ui.painter().rect(rect, 3.0, Color32::from_rgb(r, g, b), Stroke::new(1.0, hex(0x55595F)), StrokeKind::Inside);
-            if response.on_hover_text(format!("Picked lately: {}", hex_of(c, d.alpha))).clicked() {
-                d.hsva.set([r, g, b, if d.alpha { a } else { 255 }]);
-                d.hex = None;
-            }
-        }
-    });
-}
-
 /// The eyedropper over the whole screen (grabMouse and grabWindow): the next
 /// click anywhere is taken, not passed on, and the colour under it read.
 #[cfg(windows)]
@@ -714,6 +1004,8 @@ mod sample {
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
     use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP};
+
+    pub const HERE: bool = true;
 
     static HOOK: AtomicIsize = AtomicIsize::new(0);
     static DOWN: AtomicBool = AtomicBool::new(false);
@@ -792,6 +1084,8 @@ mod sample {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSColor, NSColorSampler, NSColorSpace, NSEvent, NSScreen};
 
+    pub const HERE: bool = true;
+
     /// Which time it is asked for, and what came of that one.
     static ASKED: Mutex<(u64, Option<Option<[u8; 3]>>)> = Mutex::new((0, None));
 
@@ -849,6 +1143,9 @@ mod sample {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 mod sample {
+    /// No system of a finger's shows a program what is on its screen.
+    pub const HERE: bool = false;
+
     pub fn start() -> bool {
         false
     }
@@ -861,6 +1158,7 @@ mod sample {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::{Key, Modifiers};
 
     /// What the eyedropper is told, in the numbers of the screen.
     #[test]
@@ -922,6 +1220,294 @@ mod tests {
         list = noted(list, [15, 0, 0, 255]);
         assert_eq!(list.iter().map(|c| c[0]).take(3).collect::<Vec<_>>(), [15, 19, 18]);
         assert_eq!(list.len(), RECENT);
+        // One colour at two alphas is one where there is no alpha.
+        let list = vec![[9, 8, 7, 100], [1, 1, 1, 255], [9, 8, 7, 255]];
+        assert_eq!(offered(list.clone(), true), list);
+        assert_eq!(offered(list, false), [[9, 8, 7, 255], [1, 1, 1, 255]]);
+    }
+
+    /// Whatever is on the strip, a colour stands on it and in the square where they show that
+    /// very colour; and all of what they show is what a press there gives.
+    #[test]
+    fn a_marker_stands_on_its_own_colour() {
+        for colour in [[50u8, 173, 230, 255], [255, 149, 0, 90], [1, 2, 3, 255], [255, 255, 255, 255], [0, 0, 0, 255], [128, 128, 128, 7], [10, 200, 10, 255]] {
+            let c = Hsva::of(colour);
+            for part in PARTS {
+                let [across, up] = part.others();
+                let mut again = c;
+                for p in [part, across, up] {
+                    p.put(&mut again, p.of(&c));
+                }
+                assert_eq!(again.rgba(), colour, "{part:?}");
+                // The corners of the square, and the ends of the strip.
+                let rect = Rect::from_min_size(Pos2::ZERO, vec2(256.0, 256.0));
+                let mesh = shades(rect, c, part);
+                for (corner, x, y) in [(rect.left_top(), 0.0, 1.0), (rect.right_top(), 1.0, 1.0), (rect.left_bottom(), 0.0, 0.0), (rect.right_bottom(), 1.0, 0.0)] {
+                    let mut at = c;
+                    across.put(&mut at, x);
+                    up.put(&mut at, y);
+                    let shown = mesh.vertices.iter().find(|v| v.pos == corner).expect("a corner").color;
+                    assert_eq!(shown, solid(at.rgba()), "{part:?} {corner:?}");
+                }
+                if part != Part::Hue {
+                    let stops = through(c, part);
+                    for (stop, v) in [(stops[0], 0.0), (stops[stops.len() - 1], 1.0)] {
+                        let mut at = c;
+                        part.put(&mut at, v);
+                        assert_eq!(stop, solid(at.rgba()), "{part:?}");
+                    }
+                }
+                // Its number typed again as it is written leaves it where it was, but for what
+                // is lost in a whole number.
+                let mut typed = c;
+                part.put_number(&mut typed, part.number(&c));
+                assert!(typed.rgba().iter().zip(colour).all(|(a, b)| a.abs_diff(b) <= 2), "{part:?}: {:?} of {colour:?}", typed.rgba());
+            }
+        }
+        // Hue goes round, whatever is typed for it.
+        let mut c = Hsva::of([255, 0, 0, 255]);
+        for (typed, told) in [(400.0, 40.0), (-30.0, 330.0), (360.0, 0.0), (720.0, 0.0)] {
+            Part::Hue.put_number(&mut c, typed);
+            assert_eq!(Part::Hue.number(&c), told);
+        }
+    }
+
+    /// Nothing of it lies over anything else or past its edges, on a computer as on a phone,
+    /// where there is room for a finger.
+    #[test]
+    fn all_of_it_stands_inside_and_apart() {
+        for phone in [false, true] {
+            for (alpha, dropper, lately) in [(false, true, 0), (false, false, 1), (true, true, RECENT), (true, false, 5)] {
+                let lay = lay(alpha, dropper, lately, phone);
+                let right = lay.size.x - EDGE;
+                let mut parts = vec![lay.square, lay.strip, lay.new.union(lay.current), lay.set];
+                parts.extend(lay.alpha.into_iter().chain(lay.dropper).chain(lay.lately));
+                let lines: Vec<f32> = lay.lines.iter().enumerate().filter(|(k, _)| alpha || *k != 6).map(|(_, y)| *y).collect();
+                parts.extend(lines.iter().map(|y| Rect::from_min_max(pos2(lay.column, y - 9.0), pos2(right, y + 9.0))));
+                let room = Rect::from_min_max(pos2(EDGE, TOP), pos2(right, lay.foot - TOP));
+                for (i, a) in parts.iter().enumerate() {
+                    assert!(room.contains_rect(*a), "{phone} {alpha}: {a:?} in {room:?}");
+                    for b in &parts[i + 1..] {
+                        assert!(!a.intersect(*b).is_positive(), "{phone} {alpha}: {a:?} over {b:?}");
+                    }
+                }
+                assert_eq!((lay.alpha.is_some(), lay.lately.is_some(), lay.dropper.is_some()), (alpha, lately > 0, dropper));
+                if phone {
+                    assert!(lines.windows(2).all(|two| two[1] - two[0] >= 25.0) && lay.set.width() / lay.across as f32 > 40.0 && lay.tile >= 28.0);
+                }
+                // (No wider than a phone held upright can show whole, still large enough to read.)
+                assert!(lay.size.x <= 500.0, "{}", lay.size.x);
+            }
+        }
+    }
+
+    /// The dialog alone, opened for a command, and a hand in it.
+    struct Hand {
+        ctx: egui::Context,
+        s: State,
+        time: f64,
+        alpha: bool,
+        screen: Vec2,
+        given: std::rc::Rc<std::cell::RefCell<Vec<[u8; 4]>>>,
+    }
+
+    impl Hand {
+        fn on(colour: [u8; 4], alpha: bool) -> Hand {
+            Hand::on_screen(colour, alpha, vec2(1200.0, 800.0))
+        }
+
+        fn on_screen(colour: [u8; 4], alpha: bool, screen: Vec2) -> Hand {
+            let given = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let mut hand = Hand { ctx: egui::Context::default(), s: State::for_tests(), time: 0.0, alpha, screen, given: given.clone() };
+            hand.s.colour_ask = Some(Box::new(Ask { title: "Brush Color", alpha, now: unit(colour), project: false, set: Box::new(move |_, c| given.borrow_mut().push(bytes(c))) }));
+            hand.frames(4);
+            hand
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            self.time += 1.0 / 30.0;
+            let mut input = egui::RawInput { events, time: Some(self.time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), ..Default::default() };
+            crate::params::keep_escape(&self.ctx, &mut input);
+            let s = &mut self.s;
+            self.ctx.run_ui(input, |ui| show(ui.ctx(), s)).textures_delta.clear();
+        }
+
+        fn frames(&mut self, count: usize) {
+            for _ in 0..count {
+                self.frame(vec![]);
+            }
+        }
+
+        fn lay(&self) -> Lay {
+            lay(self.alpha, sample::HERE, offered(recent(&self.ctx), self.alpha).len(), small::now() && self.screen.y > self.screen.x)
+        }
+
+        /// A place of its lay-out as one of the window's.
+        fn at(&self, p: Pos2) -> Pos2 {
+            p + self.ctx.data(|d| d.get_temp::<Vec2>(Id::unique("the colour dialog's corner"))).expect("drawn")
+        }
+
+        /// Pressed at `from`, moved to `to` and let go.
+        fn drag(&mut self, from: Pos2, to: Pos2) {
+            let (from, to) = (self.at(from), self.at(to));
+            let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+            for events in [vec![egui::Event::PointerMoved(from)], vec![button(from, true)], vec![egui::Event::PointerMoved(to)], vec![button(to, false)], vec![], vec![]] {
+                self.frame(events);
+            }
+        }
+
+        fn click(&mut self, at: Pos2) {
+            self.drag(at, at);
+        }
+
+        fn mark(&mut self, k: usize) {
+            let lay = self.lay();
+            self.click(pos2(lay.column + 5.0, lay.lines[k]));
+        }
+
+        fn number(&self, k: usize) -> Pos2 {
+            let lay = self.lay();
+            pos2(lay.column + NUMBERS + 6.0, lay.lines[k])
+        }
+
+        fn typed(&mut self, text: &str) {
+            self.frame(vec![egui::Event::Text(text.into())]);
+        }
+
+        fn key(&mut self, key: Key) {
+            self.frame(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+            self.frames(2);
+        }
+
+        fn colour(&self) -> Hsva {
+            self.ctx.data(|d| d.get_temp::<Session>(key())).expect("open").hsva
+        }
+
+        fn open(&self) -> bool {
+            self.ctx.data(|d| d.get_temp::<Session>(key())).is_some()
+        }
+    }
+
+    /// The mark that is on is what the strip goes through, and the square the other two; a
+    /// click on the colour as it was goes back to it.
+    #[test]
+    fn the_mark_that_is_on_is_on_the_strip() {
+        let first = [50, 173, 230, 255];
+        for look in theme::LOOKS {
+            let _worn = theme::wear(look);
+            let mut hand = Hand::on(first, false);
+            let lay = hand.lay();
+            // Saturation on the strip: all of it at the head, none at the foot, the rest as it was.
+            hand.mark(1);
+            assert_eq!(on_strip(&hand.ctx), Part::Saturation);
+            let was = hand.colour();
+            hand.click(lay.strip.center_top());
+            assert_eq!((hand.colour().s, hand.colour().h, hand.colour().v), (1.0, was.h, was.v));
+            hand.drag(lay.strip.center(), lay.strip.center_bottom() + vec2(0.0, 60.0));
+            assert_eq!((hand.colour().s, hand.colour().h), (0.0, was.h), "past its foot is none of it");
+            // Its arrows are a part of it.
+            hand.click(pos2(lay.strip.left() - 5.0, lay.strip.top()));
+            assert_eq!(hand.colour().s, 1.0);
+            // The square: hue across, brightness up.
+            hand.click(lay.square.right_top() - vec2(1.0, 0.0));
+            assert_eq!((hand.colour().h, hand.colour().v), (1.0, 1.0));
+            // What it was, in one click.
+            hand.click(lay.current.center());
+            assert_eq!(hand.colour().rgba(), first);
+            // Red on the strip: blue across the square and green up it.
+            hand.mark(3);
+            hand.click(lay.square.right_bottom() - vec2(1.0, 1.0));
+            assert_eq!(hand.colour().rgba(), [50, 0, 255, 255]);
+            hand.click(lay.strip.center_top());
+            assert_eq!(hand.colour().rgba(), [255, 0, 255, 255]);
+            // A set colour.
+            hand.click(lay.set.left_center() + vec2(3.0, 0.0));
+            assert_eq!(hand.colour().rgba(), [0, 0, 0, 255]);
+            hand.key(Key::Enter);
+            assert_eq!((hand.open(), hand.given.borrow().clone()), (false, vec![[0, 0, 0, 255]]), "{look:?}");
+            // It is among those picked lately the next time, and the strip as it was left.
+            assert_eq!((recent(&hand.ctx), on_strip(&hand.ctx)), (vec![[0, 0, 0, 255]], Part::Red));
+        }
+    }
+
+    /// The numbers are typed one after the other with Tab, the hex the last of them; Escape
+    /// takes back only what is being typed, and the next one closes the dialog.
+    #[test]
+    fn the_numbers_and_the_hex_are_typed_with_tab_between() {
+        let mut hand = Hand::on([255, 255, 255, 255], false);
+        hand.click(hand.number(3));
+        for text in ["10", "20", "30"] {
+            hand.typed(text);
+            hand.key(Key::Tab);
+        }
+        assert_eq!(hand.colour().rgba(), [10, 20, 30, 255]);
+        // On the hex now: seen as it is typed, with its # or without.
+        hand.typed("#abc");
+        assert_eq!(hand.colour().rgba(), [0xaa, 0xbb, 0xcc, 255]);
+        hand.key(Key::Escape);
+        assert_eq!((hand.open(), hand.colour().rgba()), (true, [10, 20, 30, 255]), "only the typing");
+        // No colour, no change.
+        let lay = hand.lay();
+        hand.click(pos2(lay.column + NUMBERS + 6.0, lay.lines[7]));
+        hand.typed("zzz");
+        assert_eq!(hand.colour().rgba(), [10, 20, 30, 255]);
+        // A click elsewhere ends it.
+        hand.click(lay.square.left_top());
+        assert!(hand.ctx.data(|d| d.get_temp::<Session>(key())).is_some_and(|d| d.hex.is_none()));
+        hand.click(pos2(lay.column + NUMBERS + 6.0, lay.lines[7]));
+        hand.typed("4a8ae6");
+        hand.key(Key::Enter);
+        assert_eq!((hand.open(), hand.given.borrow().clone()), (false, vec![[0x4a, 0x8a, 0xe6, 255]]), "Enter in it is OK");
+
+        let mut hand = Hand::on([255, 255, 255, 255], false);
+        hand.click(hand.number(0));
+        hand.typed("90");
+        hand.key(Key::Escape);
+        assert!(hand.open());
+        hand.key(Key::Escape);
+        assert_eq!((hand.open(), hand.given.borrow().len()), (false, 0), "then it is Cancel");
+    }
+
+    /// A number is dragged, hue round and round, and stepped by the wheel; the alpha has a
+    /// strip and a number of its own.
+    #[test]
+    fn numbers_are_dragged_and_turned() {
+        let mut hand = Hand::on([255, 0, 0, 255], true);
+        let hue = hand.number(0);
+        hand.drag(hue, hue - vec2(30.0, 0.0));
+        assert_eq!(Part::Hue.number(&hand.colour()), 330.0);
+        let green = hand.at(hand.number(4));
+        let before = hand.colour().rgba();
+        let wheel = egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: vec2(0.0, 1.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE };
+        hand.frame(vec![egui::Event::PointerMoved(green)]);
+        hand.frame(vec![wheel]);
+        assert_eq!(hand.colour().rgba()[1], before[1] + 1);
+        let strip = hand.lay().alpha.expect("a strip of alpha");
+        hand.click(strip.center_bottom());
+        assert_eq!(hand.colour().a, 0.0);
+        hand.click(hand.number(6));
+        hand.typed("50");
+        hand.key(Key::Enter);
+        assert_eq!(hand.given.borrow().last().map(|c| c[3]), Some(128));
+    }
+
+    /// On a phone held upright the set colours lie in two rows; on its side, and on a
+    /// computer, in one.
+    #[test]
+    fn every_set_colour_is_found_where_it_is_shown() {
+        for (phone, screen) in [(false, vec2(1200.0, 800.0)), (true, vec2(500.0, 1000.0)), (true, vec2(1000.0, 500.0))] {
+            let _phone = phone.then(small::Phone::new);
+            let mut hand = Hand::on_screen([1, 2, 3, 77], true, screen);
+            let lay = hand.lay();
+            assert_eq!(lay.across, if phone && screen.y > screen.x { 9 } else { 18 });
+            for (k, value) in PRESETS.into_iter().enumerate() {
+                let (row, column) = (k / lay.across, k % lay.across);
+                let step = lay.set.width() / lay.across as f32;
+                hand.click(lay.set.min + vec2(step * (column as f32 + 0.5), lay.tile * (row as f32 + 0.5)));
+                let [r, g, b, _] = opaque(value);
+                assert_eq!(hand.colour().rgba(), [r, g, b, 77], "{phone} {screen:?} {k}: the alpha is kept");
+            }
+        }
     }
 
     /// A swatch clicked: what is picked comes through it, OK is one step.
@@ -1178,6 +1764,56 @@ mod tests {
         assert!(up, "the script's dialog stays");
         assert!(ctx.data(|d| d.get_temp::<Session>(key())).is_none());
         assert_eq!(rgba, [1.0, 0.0, 0.0, 1.0], "cancelled");
+    }
+
+    /// Asked for from a popup (a gradient's stop, from the Timeline): it stays open under the
+    /// dialog, and Enter is OK though it is.
+    #[test]
+    fn a_colour_asked_for_in_a_popup() {
+        let ctx = egui::Context::default();
+        let mut s = State::for_tests();
+        let mut rgba = [1.0, 0.0, 0.0, 1.0];
+        let (button_at, swatch_at) = (std::cell::Cell::new(Pos2::ZERO), std::cell::Cell::new(None));
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>, rgba: &mut [f32; 4]| {
+            time += 0.1;
+            swatch_at.set(None);
+            let input = egui::RawInput { events, time: Some(time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 800.0))), ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                crate::modal::behind(&ctx, || {
+                    let r = ui.button("the gradient");
+                    button_at.set(r.rect.center());
+                    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                        crate::params::swatch(ui, "stop", rgba, "", ("Gradient Stop", true));
+                        swatch_at.set(Some(ui.min_rect().min + vec2(15.0, 6.0)));
+                    });
+                });
+                show(&ctx, &mut s);
+            })
+            .textures_delta
+            .clear();
+        };
+        let button = |p: Pos2, pressed: bool| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let mut click = |p: Pos2, rgba: &mut [f32; 4]| {
+            for events in [vec![egui::Event::PointerMoved(p)], vec![button(p, true)], vec![button(p, false)], vec![], vec![]] {
+                frame(events, rgba);
+            }
+        };
+        click(pos2(-10.0, -10.0), &mut rgba);
+        click(button_at.get(), &mut rgba);
+        click(swatch_at.get().expect("the popup is open"), &mut rgba);
+        let dialog = egui::AreaState::load(&ctx, Id::unique("colour dialog window")).expect("opened").rect();
+        click(dialog.min + vec2(40.0, 80.0), &mut rgba);
+        assert!(swatch_at.get().is_some(), "the popup stays");
+        let picked = rgba;
+        assert!(egui::Popup::is_any_open(&ctx) && picked != [1.0, 0.0, 0.0, 1.0]);
+        frame(vec![egui::Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }], &mut rgba);
+        for _ in 0..3 {
+            frame(vec![], &mut rgba);
+        }
+        assert!(ctx.data(|d| d.get_temp::<Session>(key())).is_none(), "Enter is OK");
+        assert_eq!((rgba, swatch_at.get().is_some()), (picked, true));
     }
 
     /// A command's colour is previewed, put back by Cancel, and one step on OK.

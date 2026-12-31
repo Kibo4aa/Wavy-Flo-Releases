@@ -53,6 +53,7 @@ PUBLIC = [
 BUILD = [
     ".github/workflows/windows.yml", "tools/uji-preview/efek.py", "tools/uji-windows/adegan.py", "tools/uji-windows/banding.py", "tools/uji-windows/efek.json",
     "tools/uji-windows/jendela.ps1", "tools/uji-windows/pasang.ps1", "tools/uji-windows/zip.sh",
+    "tools/uji-windows/bersama.ps1", "tools/uji-windows/perbarui.ps1", "tools/uji-windows/warna.ps1",
 ]
 # What lies in this folder is laid over that, by the same names.
 OVER = "public/"

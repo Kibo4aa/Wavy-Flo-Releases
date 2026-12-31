@@ -39,6 +39,8 @@ mod edit;
 mod effecteditor;
 mod effects;
 #[cfg(test)]
+mod catalog;
+#[cfg(test)]
 mod effect_tests;
 mod effectsetting;
 mod essential;
