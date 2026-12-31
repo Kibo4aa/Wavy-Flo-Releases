@@ -302,7 +302,7 @@ The **Render Queue** works in the background while you go on.
 | Format | Sound | Transparent | Needs FFmpeg |
 |---|:-:|:-:|:-:|
 | MP4, H.264 or H.265 | ✓ | | |
-| PNG sequence | | ✓ | |
+| PNG sequence | a `.wav` beside it | ✓ | |
 | MOV, ProRes 4444, Animation or PNG | ✓ | ✓ | ✓ |
 | MOV, ProRes 422 HQ or DNxHR HQ | ✓ | | ✓ |
 | WebM, VP9 | ✓ | ✓ | ✓ |
