@@ -42,7 +42,6 @@ for Windows and for Mac
 | | For | |
 |---|---|---|
 | **[0.58.2](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.2)** | Windows, Mac | **The one to get.** All of it is new, in Rust, and it opens the projects you made with the versions before it. |
-| [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | An older one of Wavy-Flo RS, from before the new preview engine, should you want to go back. |
 | [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
 
 **You have the C++ program?** It offers you 0.58.2 as it opens. **Update** puts it in place of the old program, in the same folder. To keep both, press **Later** and get 0.58.2 from here.
