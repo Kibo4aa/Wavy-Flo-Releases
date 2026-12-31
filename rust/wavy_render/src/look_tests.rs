@@ -57,6 +57,41 @@ fn averaged(packs: &Arc<Packs>, s: &Scene, frame: f64, samples: usize) -> Pixmap
     mean
 }
 
+/// Turned by its Orientation a layer in depth is drawn as by its rotation about the same axis,
+/// standing or on the move, and through one renderer frame after frame; a flat one is not turned.
+#[test]
+fn an_orientation_is_drawn_as_the_rotation_about_that_axis() {
+    let blank = Arc::new(Packs::default());
+    for (oriented, rotated) in [(slot::ORIENTATION_X, slot::ROTATION_X), (slot::ORIENTATION_Y, slot::ROTATION_Y), (slot::ORIENTATION_Z, slot::ROTATION)] {
+        let turning = |p: usize, three_d: bool| {
+            let mut l = shape("turned", "rect", (400.0, 225.0), 220.0, [230, 120, 40, 255]);
+            l.three_d = three_d;
+            l.p[p].base = 35.0;
+            if three_d {
+                l.p[p].keys.edit(|list| {
+                    wavy_core::keys::set(list, 0.0, 10.0);
+                    wavy_core::keys::set(list, 40.0, 90.0);
+                });
+            }
+            scene(vec![l])
+        };
+        let ([a, b], mut one, mut other) = ([oriented, rotated].map(|p| turning(p, true)), renderer(&blank), renderer(&blank));
+        let mut before: Option<Pixmap> = None;
+        for frame in [0.0, 7.0, 20.0, 33.0] {
+            let (ours, theirs) = (one.render(&a, frame, WIDE, HIGH), other.render(&b, frame, WIDE, HIGH));
+            assert!(apart(&ours, &theirs) <= 1, "{oriented} at {frame}: {} steps apart", apart(&ours, &theirs));
+            assert!(before.as_ref().is_none_or(|before| before.data() != ours.data()), "{oriented} at {frame}: it stands still");
+            before = Some(ours);
+        }
+        if oriented != slot::ORIENTATION_Z {
+            let mut plain = turning(oriented, false);
+            let flat = renderer(&blank).render(&plain, 0.0, WIDE, HIGH);
+            Arc::make_mut(&mut plain.layers[0]).p[oriented].base = 0.0;
+            assert!(flat.data() == renderer(&blank).render(&plain, 0.0, WIDE, HIGH).data(), "a flat layer is not turned");
+        }
+    }
+}
+
 #[test]
 fn a_moving_layers_effects_are_run_once_and_as_they_are_at_the_frame() {
     let Some(packs) = packs() else { return };

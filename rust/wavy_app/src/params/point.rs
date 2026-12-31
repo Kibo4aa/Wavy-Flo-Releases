@@ -1,5 +1,5 @@
 //! A point parameter's line: its values as the Timeline's Transform rows
-//! arrange them, "797,8 x 560,0" ([`transform`]), then the button that picks it
+//! arrange them, "960.0,540.0" ([`transform`]), then the button that picks it
 //! in the viewer.
 
 use std::hash::Hash;

@@ -71,13 +71,7 @@ fn what_of(scene: &Scene, o: &Object, li: usize) -> String {
             let named = o.get("properties").and_then(Json::as_array).unwrap_or(&[]).to_vec();
             match named.first().and_then(|v| property_index(l, &v.to_text().to_string())) {
                 None => "(a property that is gone)".to_string(),
-                Some(first) => {
-                    let mut what = crate::timelinerows::property_name(l, first);
-                    if named.len() > 1 && what.ends_with(" X") {
-                        what.truncate(what.len() - 2);
-                    }
-                    what
-                }
+                Some(first) => crate::timelinerows::together(l, first, named.len()),
             }
         }
     }

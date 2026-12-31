@@ -323,6 +323,12 @@
       get: function () { return new Vector(this, this.threeD ? ['anchorX', 'anchorY', 'anchorZ'].map(this._p, this) : ['anchorX', 'anchorY'].map(this._p, this), 'Anchor Point'); },
       set: function (v) { this.anchor.set(v); }
     },
+    // Which way a 3D layer is turned, [x, y, z] in degrees, each once around:
+    // between its keys it goes the shortest way. Its rotations turn it on top.
+    orientation: {
+      get: function () { return new Vector(this, ['orientationX', 'orientationY', 'orientationZ'].map(this._p, this), 'Orientation'); },
+      set: function (v) { this.orientation.set(v); }
+    },
     rotation: {
       get: function () { return new Property(this, 4); },
       set: function (v) { this.rotation.set(v); }
@@ -573,8 +579,8 @@
     return N.pulse(this.id, o);
   };
 
-  // Transforms after the first: each with its own Position, Scale, Rotation
-  // and Anchor Point, applied on top of the layer's own.
+  // Transforms after the first: each with its own Position, Scale, Orientation,
+  // Rotation and Anchor Point, applied on top of the layer's own.
   function Transform(layer, id, name) {
     this.layer = layer;
     this.id = id;
@@ -588,6 +594,8 @@
     set scale(v) { this.scale.set(typeof v === 'number' ? [v, v, v] : v); },
     get anchor() { return new Vector(this.layer, ['AnchorX', 'AnchorY', 'AnchorZ'].map(this.part, this).map(function (p) { return p.index; }), 'Anchor Point'); },
     set anchor(v) { this.anchor.set(v); },
+    get orientation() { return new Vector(this.layer, ['OrientationX', 'OrientationY', 'OrientationZ'].map(this.part, this).map(function (p) { return p.index; }), 'Orientation'); },
+    set orientation(v) { this.orientation.set(v); },
     get rotation() { return this.part('Rotation'); },
     set rotation(v) { this.part('Rotation').set(v); },
     remove: function () { N.removeTransform(this.layer.id, this.id); },

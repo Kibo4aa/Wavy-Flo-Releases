@@ -19,7 +19,8 @@ What goes in: Wavy-Flo-RS.exe and the C runtime it needs (vcruntime140.dll,
 from Visual Studio's redistributable files, so it runs where the Visual C++
 Redistributable is not installed), the effect packs (rust/target/release/
 effects/*.wfx), what comes with the program (resources/shipped: Scripts,
-extensions, the text effects) and CREDITS.md.
+extensions, the text effects, the licences of the work by others in it),
+CREDITS.md and LICENSE.txt.
 
 No FFmpeg, unless --ffmpeg names one. An FFmpeg handed to others goes with
 its exact corresponding source beside it (tools/ffmpeg/INSTALL-MANIFEST.json,
@@ -115,6 +116,7 @@ def stage(args, into):
     credits = os.path.join(ROOT, "CREDITS.md")
     if os.path.isfile(credits):
         put(credits, "CREDITS.md")
+    put(os.path.join(ROOT, "LICENSE"), "LICENSE.txt")
     if args.vcruntime:
         put(args.vcruntime, "vcruntime140.dll")
     if args.ffmpeg:

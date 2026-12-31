@@ -6,6 +6,7 @@
 
 pub mod color;
 pub mod data;
+pub mod dimensions;
 mod fold_table;
 pub mod frame;
 pub mod matrix;
@@ -25,6 +26,7 @@ pub mod value;
 pub mod write;
 
 pub use color::Color;
+pub use dimensions::{Dimension, Whole, PLACING};
 pub use model::*;
 pub use read::read_project;
 pub use repeater::{repeated_beside, REPEATED_AT_MOST};
@@ -425,7 +427,8 @@ mod engine_properties {
         assert_eq!((l.p[slot::AUDIO_LEVELS].base, l.p[slot::AUDIO_LEVELS].keys.len()), (-6.0, 2));
         assert_eq!(super::PROPERTY_KEYS[slot::AUDIO_LEVELS], "audioLevels");
         assert_eq!(super::PROPERTY_NAMES[slot::AUDIO_LEVELS], "Audio Levels");
-        assert_eq!((slot::SHAPE_DASH, slot::TIME_REMAP, slot::AUDIO_LEVELS, slot::LIGHT_SHADOW_DIFFUSION, slot::COUNT), (32, 55, 78, 79, 80), "engine.h's numbers, and those after them");
+        assert_eq!((slot::SHAPE_DASH, slot::TIME_REMAP, slot::AUDIO_LEVELS), (32, 55, 78), "engine.h's numbers");
+        assert_eq!((slot::LIGHT_SHADOW_DIFFUSION, slot::ORIENTATION_X, slot::ORIENTATION_Z, slot::COUNT), (79, 80, 82, 83), "and those after them");
         let labels = |l: &super::Layer| l.p[slot::AUDIO_LEVELS].keys.keys().iter().map(|k| k.label).collect::<Vec<_>>();
         assert_eq!(labels(l), [3, 16], "a key's label colour is read, held to the 16 there are");
         let written = super::write::write_project(&scene, true);
@@ -464,5 +467,61 @@ mod camera_extras {
         assert_eq!(written.matches("\"followFocus\"").count(), 1);
         let again = super::read::read_project(written.as_bytes()).expect("read again");
         assert_eq!(super::write::write_project(&again, true), written.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod turned {
+    use std::sync::Arc;
+
+    use super::{slot, transform_curve, Scene};
+    use crate::{edit, orientation};
+
+    const PLAIN: &[u8] = br##"{"format":"wavy-flo","version":1,"composition":{"width":1920,"height":1080,"fps":30,"duration":90},
+        "layers":[{"id":"a","name":"A","type":"rect","threeD":true,"fromLater":{"kept":[1,2]},
+            "additionalTransforms":[{"id":"t","name":"Transform 2"}],
+            "extraCurves":[{"id":"Xform/t/PositionX","curve":{"value":12,"keyframes":[]}}]}]}"##;
+
+    fn text(s: &Scene) -> String {
+        String::from_utf8(super::write_project(s, true)).unwrap()
+    }
+
+    /// An Orientation is a member of its own, written once a layer has been turned by it -- one
+    /// that has not is saved as it always was -- and read back with its keys and expressions. A
+    /// stacked transform's likewise; one from before it can be turned too.
+    #[test]
+    fn an_orientation_is_kept_and_what_has_none_is_saved_as_it_was() {
+        let mut s = super::read_project(PLAIN).expect("read");
+        let plain = text(&s);
+        assert!(!plain.to_lowercase().contains("orientation"), "{plain}");
+        let stacked = transform_curve(&"t".into(), "OrientationY");
+        let extra = s.layers[0].find_extra(&stacked).expect("one from before Orientation has it");
+
+        let l = Arc::make_mut(&mut s.layers[0]);
+        l.p[slot::ORIENTATION_X].base = 15.0;
+        edit::set_expression_text(&mut l.p[slot::ORIENTATION_Z], "time * 10");
+        l.at_mut(extra).unwrap().base = 45.0;
+        edit::set_animated(&mut s, 0, slot::ORIENTATION_Y, 0.0, 350.0, true);
+        edit::set_property(&mut s, 0, slot::ORIENTATION_Y, 30.0, 10.0);
+        let written = text(&s);
+        assert!(written.contains("\"orientation\":{\"x\":{"), "{written}");
+        assert!(!written.contains("orientationX") && written.contains("Xform/t/OrientationY") && !written.contains("Xform/t/OrientationX"), "{written}");
+        assert!(written.contains("\"fromLater\":{\"kept\":[1,2]}"), "what is not known is kept");
+        let again = super::read_project(written.as_bytes()).expect("read again");
+        for p in orientation::SLOTS {
+            let (a, b) = (&s.layers[0].p[p], &again.layers[0].p[p]);
+            assert_eq!((a.base, a.keys.keys(), a.expression.text()), (b.base, b.keys.keys(), b.expression.text()), "{}", super::PROPERTY_KEYS[p]);
+        }
+        assert_eq!(again.layers[0].at(again.layers[0].find_extra(&stacked).unwrap()).unwrap().base, 45.0);
+        assert_eq!(text(&again), written);
+
+        // Turned back, nothing of it is left in the file.
+        let l = Arc::make_mut(&mut s.layers[0]);
+        for p in orientation::SLOTS {
+            l.p[p] = Default::default();
+        }
+        edit::reset_additional_transform(l, &"t".into());
+        l.at_mut(super::PROPERTY_COUNT).unwrap().base = 12.0;
+        assert_eq!(text(&s), plain);
     }
 }

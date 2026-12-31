@@ -55,7 +55,7 @@ pub use choice::{choice, choice_tip, choice_wide, combo, combo_look, ComboLook};
 pub use custom::{custom, custom_at, Canvas};
 pub use field::field;
 pub use gradient::gradient;
-pub use number::{decimal_mark, keep_escape, number, number_at, text_width as number_width, typed_over, typed_value, typing as number_typing, written, DialogNumber, Num, SCRUB_TIP};
+pub use number::{decimal_mark, keep_escape, number, number_at, text_width as number_width, typed_over, typed_value, typing as number_typing, unit, unit_ink, written, DialogNumber, Num, SCRUB_TIP};
 pub use point::{point, Picked};
 pub use slider::{slider, SliderLook};
 pub use swatch::{swatch, swatch_at, Dialog as SwatchDialog, Frame as SwatchFrame};

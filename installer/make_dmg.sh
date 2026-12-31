@@ -6,7 +6,8 @@
 #     sh installer/make_dmg.sh
 #
 # writes dist/Wavy-Flo-RS-<version>-mac.dmg. What goes in is what the .msi carries: the
-# program, its effects, Scripts and extensions, PLUGINS.md and CREDITS.md, and no FFmpeg.
+# program, its effects, Scripts and extensions, PLUGINS.md, CREDITS.md and the licences
+# (its own and those of the work by others in it), and no FFmpeg.
 # They lie in the application's Resources, where the program looks for them
 # (wavy_core's place.rs); it writes nothing in there, since what is changed is no longer
 # what was signed.
@@ -27,7 +28,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$root/dist"
 
 cp "$made/Wavy-Flo-RS" "$app/Contents/MacOS/"
 for part in effects Scripts extensions; do cp -R "$made/$part" "$app/Contents/Resources/"; done
-cp "$made/PLUGINS.md" "$root/CREDITS.md" "$root/resources/wavy-flo.icns" "$app/Contents/Resources/"
+cp "$made/PLUGINS.md" "$made/THIRD-PARTY.txt" "$root/CREDITS.md" "$root/resources/wavy-flo.icns" "$app/Contents/Resources/"
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE.txt"
 sed "s/@VERSION@/$version/g" "$root/installer/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 find "$app" -name .DS_Store -delete

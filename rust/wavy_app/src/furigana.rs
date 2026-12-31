@@ -16,7 +16,7 @@ use std::sync::Arc;
 use eframe::egui::{self, RichText};
 use wavy_core::edit;
 use wavy_core::furigana::reading_markup_of;
-use wavy_core::project::{new_id, slot, Layer, Property, Wtf8, MAX_LAYERS_PER_COMPOSITION};
+use wavy_core::project::{new_id, slot, Layer, Property, Wtf8, MAX_LAYERS_PER_COMPOSITION, PLACING};
 use wavy_render::raster::qround;
 
 use crate::app::State;
@@ -115,7 +115,7 @@ pub fn core(s: &mut State, layers: &[usize], size_percent: f64, gap_percent: f64
             ruby.main_scale_x = 1.0;
             ruby.main_scale_y = 1.0;
             ruby.main_rotation = 0.0;
-            for place in [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z, slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z, slot::ROTATION, slot::ROTATION_X, slot::ROTATION_Y, slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z] {
+            for place in PLACING {
                 ruby.p[place] = Property::with_base(if matches!(place, slot::SCALE_X | slot::SCALE_Y | slot::SCALE_Z) { 1.0 } else { 0.0 });
             }
             let own: Vec<Wtf8> = ruby.additional_transforms.iter().map(|t| t.id.clone()).collect();

@@ -109,7 +109,7 @@ pub(crate) fn press_properties(s: &mut State, li: usize, press: Press, at: &[usi
     let Some(l) = s.scene.layers.get(li) else { return };
     let t = s.scene.frame - l.start;
     let key = of_properties(l, at, "");
-    let own: Vec<(usize, f64)> = at.iter().filter_map(|&p| Some((p, l.at(p)?.keyed_at(t)))).collect();
+    let own: Vec<(usize, f64)> = at.iter().filter(|&&p| l.at(p).is_some()).map(|&p| (p, l.keyed_at(p, t))).collect();
     match press {
         Press::None => {}
         Press::Keys => s.change(|scene| {

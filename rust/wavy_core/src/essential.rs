@@ -305,8 +305,8 @@ pub fn control_name(scene: &Scene, o: &Object) -> String {
         Kind::Effect => o.text("key").to_string(),
         _ => match targets(o).first().and_then(|t| property_at(l, t)) {
             Some(p) if p < PROPERTY_COUNT => {
-                let name = crate::project::PROPERTY_NAMES[p];
-                name.strip_suffix(" X").unwrap_or(name).to_string()
+                let name = crate::project::name_of(l, p);
+                name.strip_prefix("X ").filter(|_| targets(o).len() > 1).unwrap_or(name).to_string()
             }
             Some(p) => l.extra_curve_ids[p - PROPERTY_COUNT].to_string().rsplit('/').next().unwrap_or("").to_string(),
             None => String::new(),
@@ -452,6 +452,38 @@ mod tests {
         assert_eq!(template_name(&g).to_string(), "Title Card", "the name stays");
         set_template_name(&mut g, "");
         assert!(!g.extra.contains(TEMPLATE));
+    }
+
+    /// An Orientation of an instance's own turns as the template's does: the shortest way, once
+    /// around -- a layer's own (its three known by their numbers) and a stacked transform's.
+    #[test]
+    fn an_instances_own_orientation_turns_the_shortest_way() {
+        use crate::{edit, orientation};
+        let c = Wtf8::from("c1");
+        for named in [["p:80", "p:81", "p:82"], ["x:Xform/t/OrientationX", "x:Xform/t/OrientationY", "x:Xform/t/OrientationZ"]] {
+            let mut s = Scene::default();
+            let mut i = Layer::new();
+            i.kind = "group".into();
+            i.extra.insert(INSTANCE_OF, Json::String("t".into()));
+            let [x, y, z] = named.map(|what| i.add_extra(&curve_id(&c, what), 0.0));
+            let other = i.add_extra(&curve_id(&c, "p:8"), 0.0);
+            s.layers.push(std::sync::Arc::new(i));
+            for (p, from) in [(x, 0.0), (y, 350.0), (z, 0.0)] {
+                edit::set_animated(&mut s, 0, p, 0.0, from, true);
+            }
+            // One of the three keyed is all of them keyed.
+            edit::set_property(&mut s, 0, y, 20.0, 10.0);
+            let l = &s.layers[0];
+            for p in [x, y, z] {
+                let frames: Vec<f64> = l.at(p).map(|q| q.keys.keys().iter().map(|k| k.frame).collect()).unwrap_or_default();
+                assert_eq!((l.dimensions_with(p), frames), (vec![x, y, z], vec![0.0, 20.0]), "{named:?}");
+            }
+            assert_eq!(l.dimensions_with(other), [other]);
+            for (t, angle) in [(5.0, 355.0), (15.0, 5.0), (20.0, 10.0)] {
+                assert!((l.keyed_at(y, t) - angle).abs() < 1e-9, "{named:?} at {t}: {}", l.keyed_at(y, t));
+            }
+            assert!(orientation::is_angle(l, z) && !orientation::is_angle(l, other));
+        }
     }
 
     #[test]

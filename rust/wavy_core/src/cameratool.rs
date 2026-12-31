@@ -3,6 +3,7 @@
 //! looks at, slid across its view or pushed along it.
 
 use crate::edit;
+use crate::orientation;
 use crate::project::frame::Frames;
 use crate::project::matrix::Matrix4;
 use crate::project::{slot, Scene};
@@ -99,6 +100,8 @@ fn hanging_from(scene: &Scene, li: usize, frame: f64) -> Matrix4 {
 struct Stand {
     unhang: Turn,
     hang_turn: Turn,
+    /// Its Orientation, outside of the turns a `CameraPlace` has.
+    oriented: Turn,
     turn: Turn,
     shift: Point,
     anchor: Point,
@@ -141,13 +144,16 @@ fn stand_of(scene: &Scene, li: usize, frame: f64, place: &CameraPlace) -> Option
             };
         }
     }
-    let own = times(&times(&turn_about(2, place.rotation_z), &turn_about(1, place.rotation_y)), &turn_about(0, place.rotation_x));
+    let at = |index: usize| Frames::new(scene).value(li, index as i32, t);
+    let [x, y, z] = orientation::SLOTS.map(at);
+    let oriented = times(&times(&turn_about(0, x), &turn_about(1, y)), &turn_about(2, z));
+    let turns = times(&times(&turn_about(2, place.rotation_z), &turn_about(1, place.rotation_y)), &turn_about(0, place.rotation_x));
+    let own = times(&oriented, &turns);
     let turn = times(&hang_turn, &own);
     let position = [place.x + l.main_x, place.y + l.main_y, place.z + l.main_z];
-    let at = |index: usize| Frames::new(scene).value(li, index as i32, t);
     let anchor = [at(slot::ANCHOR_X) * at(slot::SCALE_X), at(slot::ANCHOR_Y) * at(slot::SCALE_Y), at(slot::ANCHOR_Z) * at(slot::SCALE_Z)];
     let eye = plus(rotated(&hang, minus(position, rotated(&own, anchor))), shift);
-    Some(Stand { unhang, hang_turn, turn, shift, anchor, eye })
+    Some(Stand { unhang, hang_turn, oriented, turn, shift, anchor, eye })
 }
 
 /// How far ahead the point the camera turns round is: where it looks at the
@@ -201,7 +207,7 @@ pub fn moved_camera(scene: &Scene, li: usize, frame: f64, how: CameraMove, a: f6
     to.z = position[2] - l.main_z;
     // Sliding and pushing turn nothing: the turns stay exactly as they were.
     if how == CameraMove::Orbit {
-        let (x, y, z) = turns_of(&moved_own, &from);
+        let (x, y, z) = turns_of(&times(&transposed(&stand.oriented), &moved_own), &from);
         (to.rotation_x, to.rotation_y, to.rotation_z) = (x, y, z);
     }
     to
@@ -279,6 +285,32 @@ mod tests {
         apply(&mut s, CameraMove::Orbit, 0.0, 15.0);
         let [_, y, _, rx, ry, _] = values(&s);
         assert!(close(y, 400.0 - z * 15f64.to_radians().sin()) && close(rx, -15.0) && close(ry, 0.0), "{:?}", values(&s));
+    }
+
+    /// One turned by its Orientation goes round the same point, seen the same way, and its
+    /// Orientation is left as it is.
+    #[test]
+    fn a_turned_cameras_moves_leave_its_orientation() {
+        let looks = |s: &Scene| {
+            let m = Frames::new(s).world_matrix(0, 0.0);
+            let far = zoom(s) as f32;
+            [m.map([0.0; 3]), m.map([0.0, 0.0, far]), m.map([0.0, 100.0, 0.0])]
+        };
+        let near = |a: [[f32; 3]; 3], b: [[f32; 3]; 3]| (0..9).all(|k| (a[k / 3][k % 3] - b[k / 3][k % 3]).abs() < 0.02);
+        // The same turn made by its rotations and by its Orientation.
+        let mut by_rotation = scene();
+        Arc::make_mut(&mut by_rotation.layers[0]).p[slot::ROTATION_Y].base = 30.0;
+        let mut by_orientation = scene();
+        Arc::make_mut(&mut by_orientation.layers[0]).p[slot::ORIENTATION_Y].base = 30.0;
+        assert!(near(looks(&by_rotation), looks(&by_orientation)));
+        for (how, a, b) in [(CameraMove::Orbit, 24.0, 15.0), (CameraMove::Slide, 100.0, -40.0), (CameraMove::Push, 0.5, 0.0)] {
+            let (mut one, mut other) = (by_rotation.clone(), by_orientation.clone());
+            apply(&mut one, how, a, b);
+            apply(&mut other, how, a, b);
+            assert!(near(looks(&one), looks(&other)), "{how:?}: {:?} {:?}", looks(&one), looks(&other));
+            assert_eq!(orientation::SLOTS.map(|p| other.layers[0].p[p].base), [0.0, 30.0, 0.0]);
+            assert!(!near(looks(&other), looks(&by_orientation)), "it moved");
+        }
     }
 
     #[test]

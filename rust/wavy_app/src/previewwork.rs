@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use tiny_skia::Pixmap;
-use wavy_core::project::{Layer, Scene, Wtf8};
+use wavy_core::project::{Layer, Scene, Wtf8, PLACING};
 use wavy_render::packs::Packs;
 use wavy_render::plate::Plate;
 use wavy_render::priority::Crew;
@@ -327,12 +327,6 @@ impl Over {
         (picture, as_drag)
     }
 }
-
-/// What places a layer.
-const PLACING: [usize; 12] = {
-    use wavy_core::project::slot::*;
-    [POSITION_X, POSITION_Y, POSITION_Z, SCALE_X, SCALE_Y, SCALE_Z, ROTATION, ROTATION_X, ROTATION_Y, ANCHOR_X, ANCHOR_Y, ANCHOR_Z]
-};
 
 /// Whether the property `i` is set or keyed otherwise in `now` than in `was`.
 fn other(now: &Layer, was: &Layer, i: usize) -> bool {

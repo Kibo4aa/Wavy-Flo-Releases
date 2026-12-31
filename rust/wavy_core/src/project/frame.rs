@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::eval::{self, Facts, Host, Str, Value};
 use crate::keys;
 use crate::motion_path;
+use crate::orientation;
 
 mod answers;
 
@@ -274,6 +275,9 @@ fn property_slots(name: &[u16]) -> Option<([i32; 4], i32)> {
     if same(name, "rotation") || same(name, "zRotation") {
         return Some(([4, -1, -1, -1], 1));
     }
+    if same(name, "orientation") {
+        return Some(([s(ORIENTATION_X), s(ORIENTATION_Y), s(ORIENTATION_Z), -1], 3));
+    }
     if same(name, "xRotation") {
         return Some(([s(ROTATION_X), -1, -1, -1], 1));
     }
@@ -290,7 +294,12 @@ fn property_slots(name: &[u16]) -> Option<([i32; 4], i32)> {
 /// this is (groupOf).
 fn group_of(slot: i32) -> ([i32; 3], i32) {
     use slot::*;
-    let groups = [[0, 1, POSITION_Z as i32], [2, 3, SCALE_Z as i32], [ANCHOR_X as i32, ANCHOR_Y as i32, ANCHOR_Z as i32]];
+    let groups = [
+        [0, 1, POSITION_Z as i32],
+        [2, 3, SCALE_Z as i32],
+        [ANCHOR_X as i32, ANCHOR_Y as i32, ANCHOR_Z as i32],
+        orientation::SLOTS.map(|p| p as i32),
+    ];
     for g in groups {
         for (d, &s) in g.iter().enumerate() {
             if s == slot {
@@ -386,6 +395,8 @@ struct Run<'f, 's> {
     program: &'f crate::expr::Program,
     /// The property the expression is on; none for Source Text and a Range Amount.
     property: Option<&'f Property>,
+    /// The layer that has it, and where there.
+    place: Option<(usize, usize)>,
     slot: i32,
     owner: Option<usize>,
     frame: f64,
@@ -489,6 +500,7 @@ impl<'s> Frames<'s> {
             f: self,
             program,
             property: None,
+            place: None,
             slot: -1,
             owner: Some(li),
             frame: facts.frame,
@@ -581,12 +593,13 @@ impl<'s> Frames<'s> {
     /// curve) and `owner` the layer it is on; `added` an added curve's layer
     /// and place there.
     fn property_at(&self, p: &Property, slot: i32, owner: Option<usize>, added: Option<(usize, usize)>, t: f64) -> f64 {
-        if !p.has_expression() {
-            return p.keyed_at(t);
-        }
         let place = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
         let what = added.or(owner.map(|o| (o, slot.max(0) as usize)));
-        let Some(what) = what else { return self.try_evaluate(p, slot, owner, added, t).unwrap_or_else(|_| p.keyed_at(t)) };
+        let keyed = || what.map_or_else(|| p.keyed_at(t), |(li, index)| self.layer(li).keyed_at(index, t));
+        if !p.has_expression() {
+            return keyed();
+        }
+        let Some(what) = what else { return self.try_evaluate(p, slot, owner, added, t).unwrap_or_else(|_| keyed()) };
         let key = (owner.map_or(u32::MAX, place), place(what.0), place(what.1), t.to_bits());
         if let Some(&known) = self.known.borrow().get(&key) {
             return known;
@@ -595,8 +608,8 @@ impl<'s> Frames<'s> {
         // own expression a property is what its keys make it, as After Effects
         // has it.
         let rounds = self.rounds.get();
-        let Some(v) = self.within(what, || self.try_evaluate(p, slot, owner, added, t).unwrap_or_else(|_| p.keyed_at(t))) else {
-            return p.keyed_at(t);
+        let Some(v) = self.within(what, || self.try_evaluate(p, slot, owner, added, t).unwrap_or_else(|_| keyed())) else {
+            return keyed();
         };
         // Kept, unless it hung on what else was being worked out.
         if self.rounds.get() == rounds {
@@ -634,7 +647,7 @@ impl<'s> Frames<'s> {
         let (group, mut dimension) = group_of(slot);
         let group_size = if dimension < 0 {
             1
-        } else if owner.is_some_and(|o| self.layer(o).three_d) {
+        } else if owner.is_some_and(|o| self.layer(o).three_d) || group == orientation::SLOTS.map(|p| p as i32) {
             3
         } else {
             2
@@ -661,7 +674,8 @@ impl<'s> Frames<'s> {
             has_owner: u32::from(owner.is_some()),
         };
         let comp_frame = facts.comp_frame;
-        let mut run = Run { f: self, program: read.program(), property: Some(p), slot, owner, frame: t, comp_frame, fps, dimension, group, group_size, parts };
+        let place = added.or(owner.filter(|_| slot >= 0).map(|o| (o, slot as usize)));
+        let mut run = Run { f: self, program: read.program(), property: Some(p), place, slot, owner, frame: t, comp_frame, fps, dimension, group, group_size, parts };
         eval::run(read.program(), facts, &mut run).map(|v| stored(slot, v))
     }
 
@@ -1006,6 +1020,9 @@ impl<'s> Frames<'s> {
             let standing = [x as f32, y as f32, z as f32];
             local = local.mul(&if faces { self.facing(&above, standing, frame) } else { self.aiming(li, &above, standing, frame) });
         }
+        if l.three_d {
+            orientation::turn(&mut local, orientation::SLOTS.map(v));
+        }
         local.rotate((v(ROTATION) + self.heading(li, t)) as f32, 0.0, 0.0, 1.0);
         if l.three_d {
             local.rotate(v(ROTATION_Y) as f32, 0.0, 1.0, 0.0);
@@ -1033,6 +1050,7 @@ impl<'s> Frames<'s> {
             let ay = get("AnchorY", 0.0, true);
             let az = get("AnchorZ", 0.0, false);
             local.translate((ax + px) as f32, (ay + py) as f32, (az + pz) as f32);
+            orientation::turn(&mut local, ["OrientationX", "OrientationY", "OrientationZ"].map(|angle| get(angle, 0.0, false)));
             local.rotate(rot as f32, 0.0, 0.0, 1.0);
             if l.three_d {
                 local.rotate(ry as f32, 0.0, 1.0, 0.0);
@@ -1154,6 +1172,11 @@ impl Run<'_, '_> {
             return None;
         }
         Some(reference as usize)
+    }
+
+    /// The property it is on, by its keys.
+    fn keyed<'p>(&'p self, property: &'p Property) -> Keyed<'p> {
+        Keyed { property, place: self.place.map(|(li, index)| (self.f.layer(li), index)) }
     }
 
     /// A property of a layer, read at a composition frame (readProperty).
@@ -1320,18 +1343,18 @@ impl Host for Run<'_, '_> {
             let l = self.f.layer(*li);
             let mut v = Value { kind: eval::ARRAY, size: parts.curves().len() as i32, ..Value::default() };
             for (d, &curve) in parts.curves().iter().enumerate() {
-                v.a[d] = if d == parts.at { property.keyed_at(frame) } else { l.at(curve).map_or(0.0, |p| p.keyed_at(frame)) };
+                v.a[d] = if d == parts.at { property.keyed_at(frame) } else { l.keyed_at(curve, frame) };
             }
             return v;
         }
         if self.dimension < 0 || self.owner.is_none() {
-            return Value::number(shown(self.slot, property.keyed_at(frame)));
+            return Value::number(shown(self.slot, self.keyed(property).at(frame)));
         }
         let owner = self.f.layer(self.owner.unwrap_or(0));
         let mut v = Value { kind: eval::ARRAY, size: self.group_size, ..Value::default() };
         for d in 0..self.group_size as usize {
             let s = self.group[d];
-            let keyed = if s == self.slot { property.keyed_at(frame) } else { owner.p[s as usize].keyed_at(frame) };
+            let keyed = if s == self.slot { self.keyed(property).at(frame) } else { owner.keyed_at(s as usize, frame) };
             v.a[d] = shown(s, keyed);
         }
         v
@@ -1437,21 +1460,23 @@ impl Host for Run<'_, '_> {
 
     fn loop_value(&mut self, kind: &[u16], count: i32, out: bool) -> f64 {
         let Some(property) = self.property else { return 0.0 };
-        shown(self.slot, loop_value(property, self.frame, kind, count, out))
+        shown(self.slot, loop_value(self.keyed(property), self.frame, kind, count, out))
     }
 
     fn loop_value_over(&mut self, kind: &[u16], frames: f64, out: bool) -> f64 {
         let Some(property) = self.property else { return 0.0 };
         // Where the owning layer ends, in its own frames (it begins at nought).
         let length = self.owner.map_or(0.0, |o| self.f.layer(o).duration);
-        shown(self.slot, loop_value_over(property, self.frame, kind, frames, length, out))
+        shown(self.slot, loop_value_over(self.keyed(property), self.frame, kind, frames, length, out))
     }
 
     fn loop_reference(&mut self, reference: &Value, kind: &[u16], count: i32, over: Option<f64>, out: bool) -> Option<Value> {
         let l = self.f.layer(self.layer_for(reference.layer)?);
         let frame = self.comp_frame - l.begins();
         let part = |at: i32| {
-            let Some(p) = l.at(at.max(0) as usize) else { return 0.0 };
+            let index = at.max(0) as usize;
+            let Some(p) = l.at(index) else { return 0.0 };
+            let p = Keyed { property: p, place: Some((l, index)) };
             let looped = match over {
                 Some(frames) => loop_value_over(p, frame, kind, frames, l.duration, out),
                 None => loop_value(p, frame, kind, count, out),
@@ -1473,12 +1498,36 @@ impl Host for Run<'_, '_> {
     }
 }
 
+/// A property by its keys alone, and the layer that has it, with where it is there: an
+/// Orientation's angles are what they are together.
+#[derive(Clone, Copy)]
+struct Keyed<'a> {
+    property: &'a Property,
+    place: Option<(&'a Layer, usize)>,
+}
+
+impl Keyed<'_> {
+    fn at(&self, frame: f64) -> f64 {
+        self.place.map_or_else(|| self.property.keyed_at(frame), |(l, index)| l.keyed_at(index, frame))
+    }
+
+    /// How far it goes from the one frame to the other: an Orientation the shorter way.
+    fn gone(&self, from: f64, to: f64) -> f64 {
+        let (from, to) = (self.at(from), self.at(to));
+        if self.place.is_some_and(|(l, index)| orientation::is_angle(l, index)) {
+            orientation::shortest(from, to)
+        } else {
+            to - from
+        }
+    }
+}
+
 /// loopOut / loopIn over a property's keys (expressions.cpp's loopValue).
-fn loop_value(p: &Property, frame: f64, kind: &[u16], count: i32, out: bool) -> f64 {
-    let mut times: Vec<f64> = p.keys.keys().iter().map(|k| k.frame).collect();
+fn loop_value(p: Keyed, frame: f64, kind: &[u16], count: i32, out: bool) -> f64 {
+    let mut times: Vec<f64> = p.property.keys.keys().iter().map(|k| k.frame).collect();
     keys::msvc_sort(&mut times, &|a: &f64, b: &f64| a < b);
     if times.len() < 2 {
-        return p.keyed_at(frame);
+        return p.at(frame);
     }
     let mut first = times[0];
     let mut last = times[times.len() - 1];
@@ -1495,11 +1544,11 @@ fn loop_value(p: &Property, frame: f64, kind: &[u16], count: i32, out: bool) -> 
 /// loopOutDuration / loopInDuration (After Effects'; the Qt program has
 /// none): `frames` back from the last key, or on from the first; with none,
 /// from where the layer begins, or to where it ends (`length`, its own frames).
-fn loop_value_over(p: &Property, frame: f64, kind: &[u16], frames: f64, length: f64, out: bool) -> f64 {
-    let mut times: Vec<f64> = p.keys.keys().iter().map(|k| k.frame).collect();
+fn loop_value_over(p: Keyed, frame: f64, kind: &[u16], frames: f64, length: f64, out: bool) -> f64 {
+    let mut times: Vec<f64> = p.property.keys.keys().iter().map(|k| k.frame).collect();
     keys::msvc_sort(&mut times, &|a: &f64, b: &f64| a < b);
     if times.len() < 2 {
-        return p.keyed_at(frame);
+        return p.at(frame);
     }
     let (first_key, last_key) = (times[0], times[times.len() - 1]);
     let (first, last) = if out {
@@ -1512,19 +1561,19 @@ fn loop_value_over(p: &Property, frame: f64, kind: &[u16], frames: f64, length: 
 
 /// The keys between `first` and `last` repeated past them: after `last`
 /// for loopOut, before `first` for loopIn.
-fn loop_within(p: &Property, frame: f64, kind: &[u16], first: f64, last: f64, out: bool) -> f64 {
+fn loop_within(p: Keyed, frame: f64, kind: &[u16], first: f64, last: f64, out: bool) -> f64 {
     let span = last - first;
     if span <= 1e-9 {
-        return p.keyed_at(frame);
+        return p.at(frame);
     }
     if (out && frame <= last) || (!out && frame >= first) {
-        return p.keyed_at(frame);
+        return p.at(frame);
     }
     if same(kind, "continue") {
         if out {
-            return p.keyed_at(last) + (frame - last) * (p.keyed_at(last) - p.keyed_at(last - 1.0));
+            return p.at(last) + (frame - last) * p.gone(last - 1.0, last);
         }
-        return p.keyed_at(first) - (first - frame) * (p.keyed_at(first + 1.0) - p.keyed_at(first));
+        return p.at(first) - (first - frame) * p.gone(first, first + 1.0);
     }
     let cycles = ((frame - first) / span).floor();
     let mut within = (frame - first) % span;
@@ -1533,11 +1582,11 @@ fn loop_within(p: &Property, frame: f64, kind: &[u16], first: f64, last: f64, ou
     }
     if same(kind, "pingpong") {
         let forward = cycles.abs() % 2.0 < 0.5;
-        return if forward { p.keyed_at(first + within) } else { p.keyed_at(last - within) };
+        return if forward { p.at(first + within) } else { p.at(last - within) };
     }
-    let mut value = p.keyed_at(first + within);
+    let mut value = p.at(first + within);
     if same(kind, "offset") {
-        value += cycles * (p.keyed_at(last) - p.keyed_at(first));
+        value += cycles * p.gone(first, last);
     }
     value
 }

@@ -12,7 +12,7 @@ even on a computer without a strong graphics card. Free and open source.
 ![Windows 10/11 and macOS](https://img.shields.io/badge/Windows%2010%20%7C%2011%20%C2%B7%20Mac%20M1%20and%20later-F06080)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0--or--later-8A8A8A)](LICENSE)
 
-### [⬇ Download Wavy-Flo RS 0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0)
+### [⬇ Download Wavy-Flo RS 0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)
 
 for Windows and for Mac · a version to try
 
@@ -37,26 +37,26 @@ for Windows and for Mac · a version to try
 
 | | For | |
 |---|---|---|
-| **[0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0)** | Windows, Mac | The newest, and **a version to try**: much of how pictures are drawn is new. Keep a copy of a project before you save it here. |
+| **[0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0)** | Windows, Mac | The newest, and **a version to try**: much of how pictures are drawn is new. Keep a copy of a project before you save it here. |
 | [0.54.0](https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/tag/v0.54.0) | Windows | The last version of Wavy-Flo RS from before that. |
 | [0.43.1](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.43.1) | Windows | The C++ program: a folder to unpack, nothing to install. Its source is in the branch [`cpp`](https://github.com/Kibo4aa/Wavy-Flo-Releases/tree/cpp/source). |
 
 ## Download and install
 
 ### Windows
-1. Get **Wavy-Flo-RS-…-x64.msi** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0).
+1. Get **Wavy-Flo-RS-…-x64.msi** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0).
 2. Open it and press **Install**. It installs for you alone, with no administrator needed, and adds Wavy-Flo RS to the Start menu. A Wavy-Flo RS you already have is replaced; the C++ program stays where it is, and the two share their settings.
 
 To remove it: **Settings → Apps**, then **Wavy-Flo RS → Uninstall**.
 
-**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
+**Nothing to install:** get **Wavy-Flo-RS-…-win64.zip** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0) instead. Unpack it wherever you like and open **Wavy-Flo.exe** in its folder. It is the same program. To remove it, delete the folder.
 
 Either way, Windows may say *"Windows protected your PC"* the first time: choose **More info → Run anyway**.
 
 **Needs:** Windows 10 or 11, 64-bit. A graphics card helps but is not required: everything also renders on the processor, across all its cores.
 
 ### Mac
-1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.57.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.57.0).
+1. Get **Wavy-Flo-RS-…-mac.dmg** from [0.58.0](https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v0.58.0).
 2. Open it and drag **Wavy-Flo RS** onto **Applications**.
 3. Open Wavy-Flo RS once. macOS says it could not check it, because Wavy-Flo is not registered with Apple: press **Done**, go to **System Settings → Privacy & Security**, scroll down and press **Open Anyway** (the button stays for about an hour). From then on it opens like any other app.
 
@@ -81,13 +81,18 @@ Over 230 of them: Blur & Sharpen, Color Correction, Stylize, Noise & Distort, Tr
 
 <img src="docs/quick-effects.jpg" alt="Quick Effects open over the preview, listing the effects that match the word glow" width="100%">
 
+### Timeline
+Every value of a layer with its keyframes, in the order After Effects has them: Anchor Point, Position, Scale, Orientation, a row for each rotation, Opacity. Drag a number or type one, and press **Tab** to go on to the next.
+
+<img src="docs/timeline.jpg" alt="A 3D title open in the Timeline, its Position, Orientation, X Rotation and Opacity with keyframes" width="100%">
+
 ### Graph Editor
 Shape any animation with curves: drag the handles to ease in and out, or take one of the curves made to land on a beat (**Ease Curves → On the Beat**).
 
 <img src="docs/graph-editor.jpg" alt="The Graph Editor showing the eased Opacity of a line of text" width="100%">
 
 ### 3D
-Turn any layer 3D, bring in models, add cameras, and light the scene with spot, point and ambient lights that cast soft shadows. The viewer shows it from up to four sides at once.
+Turn any layer 3D, with an Orientation and a Rotation about each axis, bring in models, add cameras, and light the scene with spot, point and ambient lights that cast soft shadows. The viewer shows it from up to four sides at once.
 
 <img src="docs/two-views.jpg" alt="The same scene through the camera and from a view of its own, side by side" width="100%">
 
@@ -178,6 +183,6 @@ Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING
 Wavy-Flo is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License, version 3 or (at your option) any later version** ([LICENSE](LICENSE)). Copyright (C) 2026 Keblackan and the Wavy-Flo contributors ([CREDITS.md](CREDITS.md)).
 
 - What you make *with* Wavy-Flo (videos, pictures, projects) is yours, under any terms you like.
-- The libraries it is built on keep their own licences: [THIRD-PARTY.md](THIRD-PARTY.md).
+- The libraries it is built on keep their own licences: [THIRD-PARTY.md](THIRD-PARTY.md) lists them, and their words come with the program, in [THIRD-PARTY.txt](resources/shipped/THIRD-PARTY.txt).
 
 Wavy-Flo is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.

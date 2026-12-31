@@ -8,6 +8,7 @@ use std::sync::Arc;
 use eframe::egui::{Modifiers, PointerButton, Pos2, Rect};
 use wavy_core::keyframes::Point;
 use wavy_core::keys::{self, Key};
+use wavy_core::orientation;
 use wavy_core::project::{slot, Layer, Scene, PROPERTY_COUNT};
 
 use crate::app::State;
@@ -161,8 +162,7 @@ fn bezier(c: &[Point; 4], t: f64) -> Point {
 fn finished(s: &mut State, before: &Scene) {
     if changed(before, &s.scene) {
         s.history.checkpoint(before);
-        s.dirty = true;
-        s.changes += 1;
+        s.mark();
     }
 }
 
@@ -973,6 +973,12 @@ fn remove(s: &mut State, li: usize, p: usize, k: usize) {
 fn insert(s: &mut State, li: usize, p: usize, segment: usize, frame: f64) {
     let before = s.scene.clone();
     let mut added = -1;
+    // (An Orientation's three are one turn: where it is there is not on each of them.)
+    if orientation::is_angle(&s.scene.layers[li], p) && orientation::split(Arc::make_mut(&mut s.scene.layers[li]), p, frame) {
+        s.keys = expand_paired(&s.scene, &[(li, p, segment + 1)].into_iter().collect());
+        finished(s, &before);
+        return;
+    }
     edit_curve(&mut s.scene, li, p, |list| added = keys::split_segment(list, segment as i32, frame));
     if added < 0 {
         s.scene = before;
@@ -1000,6 +1006,29 @@ fn insert(s: &mut State, li: usize, p: usize, segment: usize, frame: f64) {
 mod tests {
     use super::*;
     use wavy_core::project::slot;
+
+    /// Ctrl on the curve of one angle of an Orientation keys all three where the layer is turned
+    /// then, and it turns as it did.
+    #[test]
+    fn a_key_put_on_an_orientations_curve_is_on_all_three() {
+        let mut s = State::for_tests();
+        let mut l = Layer::new();
+        l.three_d = true;
+        for (p, to) in orientation::SLOTS.into_iter().zip([40.0, -100.0, 60.0]) {
+            l.p[p].keys.edit(|list| {
+                keys::set(list, 0.0, 0.0);
+                keys::set(list, 40.0, to);
+            });
+        }
+        s.scene.layers = vec![Arc::new(l)];
+        let turned = |s: &State| [0.0, 8.0, 15.0, 27.0, 40.0].map(|t| orientation::SLOTS.map(|p| s.scene.layers[0].keyed_at(p, t)));
+        let was = turned(&s);
+        insert(&mut s, 0, slot::ORIENTATION_X, 0, 15.0);
+        assert_eq!(s.keys, orientation::SLOTS.map(|p| (0, p, 1)).into());
+        assert!(orientation::SLOTS.iter().all(|&p| curve_keys(&s.scene, 0, p).iter().map(|k| k.frame).eq([0.0, 15.0, 40.0])));
+        assert!(turned(&s).iter().zip(&was).all(|(a, b)| orientation::apart(*a, *b) < 0.02), "{:?}, not {was:?}", turned(&s));
+        assert_eq!(s.history.steps().0, 1);
+    }
 
     fn state() -> State {
         let mut s = State::for_tests();

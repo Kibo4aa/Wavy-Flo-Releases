@@ -71,7 +71,7 @@ pub fn reverse_path_direction(s: &mut State) {
 /// `source` is, drawing none of what the source draws: a closed outline (none
 /// yet) filled white, no stroke, masks, effects or footage.
 pub(crate) fn shape_layer_like(source: &Layer) -> Layer {
-    use wavy_core::project::{slot, Picture};
+    use wavy_core::project::{slot, Picture, PLACING};
     let mut shape = source.clone();
     shape.id = Layer::new().id;
     shape.kind = Wtf8::from("shape");
@@ -114,9 +114,9 @@ pub(crate) fn shape_layer_like(source: &Layer) -> Layer {
     shape.main_scale_x = 1.0;
     shape.main_scale_y = 1.0;
     shape.main_rotation = 0.0;
-    // The shape's own properties start as a new layer's.
+    // The shape's own properties start as a new layer's; an Orientation is of where it stands.
     let plain = Layer::new();
-    for i in slot::SHAPE_WIDTH..slot::COUNT {
+    for i in (slot::SHAPE_WIDTH..slot::COUNT).filter(|i| !PLACING.contains(i)) {
         shape.p[i] = plain.p[i].clone();
     }
     let curves: Vec<Wtf8> = shape.extra_curve_ids.clone();
@@ -203,6 +203,22 @@ mod tests {
 
     fn handles(points: &[Json], key: &str) -> Vec<(f64, f64)> {
         points.iter().map(|p| wavy_render::maskshapes::point(p, key)).collect()
+    }
+
+    /// What is made of a layer stands where that stands, Orientation and all, and is a new shape
+    /// otherwise.
+    #[test]
+    fn a_shape_made_of_a_layer_is_turned_as_it_is() {
+        let mut l = Layer::new();
+        (l.kind, l.three_d) = ("text".into(), true);
+        for (p, v) in [(slot::ROTATION_X, 20.0), (slot::ORIENTATION_X, 10.0), (slot::ORIENTATION_Z, 300.0), (slot::SHAPE_WIDTH, 777.0), (slot::SHAPE_TWIST, 40.0)] {
+            l.p[p].base = v;
+        }
+        let new = Layer::new();
+        for made in [shape_layer_like(&l), crate::trace::outline_layer(&l)] {
+            assert_eq!([slot::ROTATION_X, slot::ORIENTATION_X, slot::ORIENTATION_Y, slot::ORIENTATION_Z].map(|p| made.p[p].base), [20.0, 10.0, 0.0, 300.0]);
+            assert_eq!([slot::SHAPE_WIDTH, slot::SHAPE_TWIST].map(|p| made.p[p].base), [slot::SHAPE_WIDTH, slot::SHAPE_TWIST].map(|p| new.p[p].base));
+        }
     }
 
     #[test]

@@ -39,6 +39,7 @@ pub mod levels;
 pub mod lights;
 pub mod matte;
 pub mod motion_path;
+pub mod orientation;
 pub mod property_expression;
 pub mod text_pose;
 pub mod text_stroke;

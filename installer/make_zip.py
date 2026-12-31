@@ -5,8 +5,8 @@
     python3 installer/make_zip.py --program "<a folder with the program>"
 
 writes dist/Wavy-Flo-RS-<version>-win64.zip: one folder, Wavy-Flo RS, holding
-all the .msi installs, file for file, and the licence. --program is a folder
-laid out that way: one the .msi installed, or what make_msi.py lays out.
+all the .msi installs, file for file. --program is a folder laid out that way:
+one the .msi installed, or what make_msi.py lays out.
 
 The program in it is called Wavy-Flo.exe (the .msi's is Wavy-Flo-RS.exe). A
 copy unpacked from a .zip is updated from the next one, unpacked over its

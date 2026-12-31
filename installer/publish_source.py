@@ -7,6 +7,11 @@
                                                    the page alone, and what makes the packages
                                                    (public/, installer/): between two releases
                                                    the program's source stays the last one's
+    python3 installer/publish_source.py --build --push
+                                                   the same source and what makes and tries the
+                                                   Windows packages on a computer of GitHub's
+                                                   (BUILD), on a branch rilis-<version> there,
+                                                   where that costs nothing; main stays as it is
 
 The day's work is in a private repository, whose history and notes stay there. What is
 published is the tree of one commit (HEAD, or --ref): the files PUBLIC names and no others,
@@ -43,6 +48,12 @@ PUBLIC = [
     "tools/compare_frames.py", "tools/make_everyday_projects.py", "tools/make_heavy_projects.py", "tools/pngdiff.py",
     "tools/rakit-mac.sh", "tools/tanpa-nama.sh",
 ]
+# What a branch rilis-<version> holds besides (--build): GitHub's Windows computer makes the .msi and the .zip by it, and
+# tries them. It releases nothing; the branch is taken away again when the version is out.
+BUILD = [
+    ".github/workflows/windows.yml", "tools/uji-preview/efek.py", "tools/uji-windows/adegan.py", "tools/uji-windows/banding.py", "tools/uji-windows/efek.json",
+    "tools/uji-windows/jendela.ps1", "tools/uji-windows/pasang.ps1", "tools/uji-windows/zip.sh",
+]
 # What lies in this folder is laid over that, by the same names.
 OVER = "public/"
 
@@ -57,6 +68,8 @@ PRIVATE = [
     ("an e-mail address", rb"[A-Za-z0-9._%+\-]+@(?:gmail|yahoo|outlook|hotmail|icloud|proton(?:mail)?)\.[a-z]{2,}"),
     ("a folder of the owner's", rb"(?i)[A-Z]:[/\\]{1,2}(?:buat plug|bikin apa)|/Volumes/Mac" + rb" Ext"),
 ]
+# Others' own words on what is theirs (third_party.py), which go as they are, their addresses too.
+NOTICES = "resources/shipped/THIRD-PARTY.txt"
 
 
 def git(*args, given=None, index=None, check=True):
@@ -104,15 +117,16 @@ def version_in(ref):
     return re.search(r'^version\s*=\s*"([0-9.]+)"', line("show", ref + ":rust/wavy_app/Cargo.toml"), re.M).group(1)
 
 
-def tree_of(ref):
-    """{path: (mode, blob)} of all that is published of `ref`."""
+def tree_of(ref, build=False):
+    """{path: (mode, blob)} of all that is published of `ref`; with `build`, of what makes the packages too."""
     here, over = {}, {}
+    listed = PUBLIC + (BUILD if build else [])
     for path, (mode, blob) in files_in(ref).items():
         if path.startswith(OVER):
             over[path[len(OVER):]] = (mode, blob)
-        elif any(path == p or (p.endswith("/") and path.startswith(p)) for p in PUBLIC):
+        elif any(path == p or (p.endswith("/") and path.startswith(p)) for p in listed):
             here[path] = (mode, blob)
-    for p in PUBLIC:
+    for p in listed:
         if not any(path == p or path.startswith(p) for path in here):
             sys.exit("%s is on the list of what is published, and %s has no such file" % (p, ref))
     if "README.md" not in over:
@@ -133,6 +147,8 @@ def look_through(files):
         text = told[end + 1:end + 1 + length]
         at, size = end + 1 + length + 1, size + length
         for what, rule in rules:
+            if path == NOTICES and what == "an e-mail address":
+                continue
             for m in rule.finditer(text):
                 found.append("%s:%d holds %s" % (path, text.count(b"\n", 0, m.start()) + 1, what))
     return found, size
@@ -144,16 +160,19 @@ def main():
     asked.add_argument("--repo", default=REPO, help="where to (default %s)" % REPO)
     asked.add_argument("--message", help="what the commit says after its first line (with --page: all it says)")
     asked.add_argument("--page", action="store_true", help="only the page and what makes the packages: the program's source stays as it was published last")
+    asked.add_argument("--build", action="store_true", help="onto a branch rilis-<version>, with what makes and tries the Windows packages there")
     asked.add_argument("--take-over", action="store_true", help="what was changed there since the last time has been brought in here")
     asked.add_argument("--push", action="store_true", help="publish it; without this it is only looked through")
     asked.add_argument("--out", help="write the files into this empty folder instead, to build and try them")
     args = asked.parse_args()
     if args.page and not args.message:
         sys.exit("--page wants a --message: what is new on the page.")
+    if args.page and args.build:
+        sys.exit("--page and --build are two things.")
 
     commit = line("rev-parse", "--verify", args.ref + "^{commit}")
     version = version_in(commit)
-    files = tree_of(commit)
+    files = tree_of(commit, args.build)
     found, size = look_through(files)
     kept = len(files_in(commit)) - len(files)
     print("Wavy-Flo RS %s, %s: %d files, %.1f MB; %d stay private" % (version, commit[:7], len(files), size / 1e6, kept))
@@ -193,15 +212,23 @@ def main():
         files = {**{p: f for p, f in files_in(there).items() if not ours(p)}, **{p: f for p, f in files.items() if ours(p)}}
         version = version_in(there)
 
+    onto, branch = there, "refs/heads/main"
+    if args.build:
+        branch = "refs/heads/rilis-" + version
+        begun = remote("ls-remote", url, branch).split("\t")[0]
+        if begun:
+            remote("fetch", "-q", "--no-tags", url, branch)
+            onto = begun
+
     with tempfile.TemporaryDirectory(prefix="wavy-flo-source-") as work:
         index = os.path.join(work, "index")
         entries = "".join("%s %s\t%s\0" % (mode, blob, path) for path, (mode, blob) in files.items()).encode("utf-8")
         git("update-index", "-z", "--index-info", given=entries, index=index)
         tree = line("write-tree", index=index)
-    if tree == line("rev-parse", there + "^{tree}"):
+    if tree == line("rev-parse", onto + "^{tree}"):
         print("%s already holds this source." % args.repo)
         return
-    print(git("diff", "--shortstat", there, tree).decode().strip())
+    print(git("diff", "--shortstat", onto, tree).decode().strip())
     if not args.push:
         print("Nothing is published yet: --push does it.")
         return
@@ -211,8 +238,13 @@ def main():
     name, mail = who["login"], "%d+%s@users.noreply.github.com" % (who["id"], who["login"])
     words = (args.message or "Under the GNU General Public License, version 3 or later.").strip()
     said = "%s%s\n\n%s %s\n" % ("" if args.page else "Source of Wavy-Flo RS %s\n\n" % version, words, MARK, version)
-    made = line("-c", "user.name=" + name, "-c", "user.email=" + mail, "commit-tree", tree, "-p", there, "-F", "-", given=said.encode("utf-8"))
-    remote("push", "-q", url, made + ":refs/heads/main")
+    if args.build:
+        said = "Wavy-Flo RS %s, to be built and tried on Windows\n" % version
+    made = line("-c", "user.name=" + name, "-c", "user.email=" + mail, "commit-tree", tree, "-p", onto, "-F", "-", given=said.encode("utf-8"))
+    remote("push", "-q", url, made + ":" + branch)
+    if args.build:
+        print("being built: https://github.com/%s/actions (branch %s)" % (args.repo, branch[len("refs/heads/"):]))
+        return
     print("published: https://github.com/%s/commit/%s" % (args.repo, made))
 
 

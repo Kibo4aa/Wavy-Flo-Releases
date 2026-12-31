@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::keys;
+use crate::orientation;
 use crate::project::settings;
 use crate::project::{name_from_text, new_id, slot, Color, Json, Layer, Object, Property, Scene, Wtf8, MAX_LAYERS_PER_COMPOSITION, PROPERTY_COUNT};
 
@@ -842,6 +843,7 @@ pub fn set_property(scene: &mut Scene, li: usize, index: usize, t: f64, value: f
     // The dimensions held together with it are keyed with it (setValue).
     let linked = dimensions_with(l, index);
     let Some(p) = l.at(index) else { return };
+    let value = orientation::written(l, index, t, value);
     let mut animated = !p.keys.is_empty() || linked.iter().any(|&a| l.at(a).is_some_and(|q| !q.keys.is_empty()));
     // Animation > Key Every Change: a value with no keys yet, changed, is
     // keyed here too.
@@ -852,29 +854,20 @@ pub fn set_property(scene: &mut Scene, li: usize, index: usize, t: f64, value: f
         }
         return;
     }
-    let others: Vec<(usize, f64)> = linked.iter().filter(|&&a| a != index).filter_map(|&a| l.at(a).map(|q| (a, q.keyed_at(t)))).collect();
+    let others: Vec<(usize, f64)> = linked.iter().filter(|&&a| a != index && l.at(a).is_some()).map(|&a| (a, orientation::written(l, a, t, l.keyed_at(a, t)))).collect();
     for (a, v) in std::iter::once((index, value)).chain(others) {
         if let Some(p) = l.at_mut(a) {
             p.keys.edit(|list| keys::set(list, t, v));
         }
     }
+    orientation::settle(&mut scene.layers[li], index);
 }
 
-/// The transform dimensions edited together with `index`, itself among them.
+/// The transform dimensions edited together with `index`, itself among them: the layer's own and
+/// those of the transforms stacked on it. (Each rotation of a layer in depth is keyed by itself,
+/// as After Effects has them.)
 pub fn dimensions_with(l: &Layer, index: usize) -> Vec<usize> {
-    let three = l.three_d;
-    let (separate, axes): (bool, &[usize]) = match index {
-        slot::POSITION_X | slot::POSITION_Y | slot::POSITION_Z => (l.separate_position, if three { &[slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z] } else { &[slot::POSITION_X, slot::POSITION_Y] }),
-        slot::SCALE_X | slot::SCALE_Y | slot::SCALE_Z => (l.separate_scale, if three { &[slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z] } else { &[slot::SCALE_X, slot::SCALE_Y] }),
-        slot::ANCHOR_X | slot::ANCHOR_Y | slot::ANCHOR_Z => (l.separate_anchor, if three { &[slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z] } else { &[slot::ANCHOR_X, slot::ANCHOR_Y] }),
-        slot::ROTATION | slot::ROTATION_X | slot::ROTATION_Y => (l.separate_rotation, if three { &[slot::ROTATION_X, slot::ROTATION_Y, slot::ROTATION] } else { &[slot::ROTATION] }),
-        _ => (true, &[]),
-    };
-    if separate || !axes.contains(&index) {
-        vec![index]
-    } else {
-        axes.to_vec()
-    }
+    l.dimensions_with(index)
 }
 
 thread_local!(static KEY_EVERY_CHANGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
@@ -892,6 +885,7 @@ pub fn set_key_every_change(on: bool) {
 /// its keys gone and the value it had at `t` kept.
 pub fn set_animated(scene: &mut Scene, li: usize, index: usize, t: f64, now: f64, on: bool) {
     let l = Arc::make_mut(&mut scene.layers[li]);
+    let now = orientation::written(l, index, t, now);
     let Some(p) = l.at_mut(index) else { return };
     if on {
         if p.keys.is_empty() {
@@ -901,11 +895,13 @@ pub fn set_animated(scene: &mut Scene, li: usize, index: usize, t: f64, now: f64
         p.keys.edit(|list| list.clear());
         p.base = now;
     }
+    orientation::settle(&mut scene.layers[li], index);
 }
 
 /// A key at `t` (with the value there) or, where there is one, gone.
 pub fn toggle_key(scene: &mut Scene, li: usize, index: usize, t: f64, now: f64) {
     let l = Arc::make_mut(&mut scene.layers[li]);
+    let now = orientation::written(l, index, t, now);
     let Some(p) = l.at_mut(index) else { return };
     let at = p.keys.keys().iter().position(|k| (k.frame - t).abs() < 0.001);
     match at {
@@ -918,6 +914,7 @@ pub fn toggle_key(scene: &mut Scene, li: usize, index: usize, t: f64, now: f64) 
         }
         None => p.keys.edit(|list| keys::set(list, t, now)),
     }
+    orientation::settle(&mut scene.layers[li], index);
 }
 
 /// Keys of the layers moved in time by `by` frames: `(layer, property, key)`.
@@ -938,6 +935,7 @@ pub fn move_keys(scene: &mut Scene, picked: &[(usize, usize, usize)], by: f64) {
             }
             keys::msvc_sort(list.keys_mut(), &|a: &keys::Key, b: &keys::Key| a.frame < b.frame);
         });
+        orientation::settle(&mut scene.layers[li], p);
     }
 }
 
@@ -967,6 +965,7 @@ pub fn delete_keys(scene: &mut Scene, picked: &[(usize, usize, usize)]) -> bool 
                 curve.base = v;
             }
         }
+        orientation::settle(&mut scene.layers[li], p);
     }
     any
 }
@@ -1285,7 +1284,9 @@ pub fn transform_slots(l: &Layer) -> Vec<(usize, &'static str)> {
     }
     rows.extend([(slot::SCALE_X, "Scale X"), (slot::SCALE_Y, "Scale Y")]);
     if l.three_d {
-        rows.extend([(slot::SCALE_Z, "Scale Z"), (slot::ROTATION_X, "X Rotation"), (slot::ROTATION_Y, "Y Rotation")]);
+        rows.push((slot::SCALE_Z, "Scale Z"));
+        rows.extend([(slot::ORIENTATION_X, "Orientation X"), (slot::ORIENTATION_Y, "Orientation Y"), (slot::ORIENTATION_Z, "Orientation Z")]);
+        rows.extend([(slot::ROTATION_X, "X Rotation"), (slot::ROTATION_Y, "Y Rotation")]);
     }
     rows.extend([(slot::ROTATION, "Rotation"), (slot::OPACITY, "Opacity")]);
     rows
@@ -1947,7 +1948,7 @@ pub fn set_expression_control_layer(l: &mut Layer, uid: &Wtf8, layer: &Wtf8) -> 
 
 // ---- Transforms after the first (engine.cpp) --------------------------------------------
 
-const TRANSFORM_PARTS: [(&str, f64); 12] = [
+const TRANSFORM_PARTS: [(&str, f64); 15] = [
     ("AnchorX", 0.0),
     ("AnchorY", 0.0),
     ("AnchorZ", 0.0),
@@ -1957,6 +1958,9 @@ const TRANSFORM_PARTS: [(&str, f64); 12] = [
     ("ScaleX", 1.0),
     ("ScaleY", 1.0),
     ("ScaleZ", 1.0),
+    ("OrientationX", 0.0),
+    ("OrientationY", 0.0),
+    ("OrientationZ", 0.0),
     ("Rotation", 0.0),
     ("RotationX", 0.0),
     ("RotationY", 0.0),
@@ -2885,18 +2889,22 @@ pub fn wiggle_keys(scene: &mut Scene, picks: &BTreeSet<Pick>, frequency: f64, ma
     let step = (f64::from(scene.fps.max(1)) / frequency).max(1.0);
     let ease = keys::ease_by_name(if smooth { "easeInOut" } else { "linear" });
     let mut added = 0;
+    // Read off the curves before any key goes in, so each lands on them as they were.
+    let mut all = Vec::new();
     for ((li, p), (first, last)) in spans {
-        let Some(curve) = scene.layers.get(li).and_then(|l| l.at(p)) else { continue };
-        // Read off the curve before any key goes in, so each lands on it as it was.
+        let Some(l) = scene.layers.get(li).filter(|l| l.at(p).is_some()) else { continue };
         let mut marks = Vec::new();
         let mut f = first + step;
         while f < last - 0.5 {
             let frame = f.round();
             if frame > first && frame < last {
-                marks.push((frame, curve.keyed_at(frame) + (random.next() * 2.0 - 1.0) * magnitude));
+                marks.push((frame, orientation::written(l, p, frame, l.keyed_at(p, frame) + (random.next() * 2.0 - 1.0) * magnitude)));
             }
             f += step;
         }
+        all.push((li, p, marks));
+    }
+    for (li, p, marks) in all {
         let l = Arc::make_mut(&mut scene.layers[li]);
         if let Some(curve) = l.at_mut(p) {
             curve.keys.edit(|list| {
@@ -2923,27 +2931,46 @@ pub fn wiggle_keys(scene: &mut Scene, picks: &BTreeSet<Pick>, frequency: f64, ma
 /// track, or keys set by hand on every frame. How many keys went.
 pub fn smooth_keys(scene: &mut Scene, picks: &BTreeSet<Pick>, tolerance: f64) -> usize {
     let mut removed = 0;
+    let mut done = BTreeSet::new();
     for ((li, p), (first, last)) in picked_spans(scene, picks) {
-        let Some(curve) = Arc::make_mut(&mut scene.layers[li]).at_mut(p) else { continue };
+        // The curves that keep their keys together: an Orientation's angles, else it alone.
+        let turned = orientation::curves(&scene.layers[li], p);
+        let group = turned.map_or_else(|| vec![p], |(curves, _)| curves.into_iter().flatten().collect::<Vec<_>>());
+        if scene.layers[li].at(p).is_none() || !done.insert((li, group[0])) {
+            continue;
+        }
+        let l = Arc::make_mut(&mut scene.layers[li]);
         let frames: Vec<f64> = (0..).map(|i| first + f64::from(i)).take_while(|f| *f <= last + 1e-9).collect();
-        let was: Vec<f64> = frames.iter().map(|&f| curve.keyed_at(f)).collect();
-        let worst = |c: &Property| frames.iter().zip(&was).map(|(&f, &w)| (c.keyed_at(f) - w).abs()).fold(0.0, f64::max);
+        let was: Vec<Vec<f64>> = group.iter().map(|&q| frames.iter().map(|&f| l.keyed_at(q, f)).collect()).collect();
+        let off = |was: f64, now: f64| if turned.is_some() { orientation::shortest(was, now) } else { now - was };
+        let worst = |l: &Layer| group.iter().zip(&was).flat_map(|(&q, was)| frames.iter().zip(was).map(move |(&f, &w)| off(w, l.keyed_at(q, f)).abs())).fold(0.0, f64::max);
+        let count = |l: &Layer| l.at(p).map_or(0, |c| c.keys.len());
         let mut any = true;
         while any {
             any = false;
             let mut i = 1;
-            while i + 1 < curve.keys.keys().len() {
-                let k = curve.keys.keys()[i];
-                if k.frame <= first + 1e-6 || k.frame >= last - 1e-6 {
+            while i + 1 < count(l) {
+                let Some(at) = l.at(p).map(|c| c.keys.keys()[i].frame) else { break };
+                if at <= first + 1e-6 || at >= last - 1e-6 {
                     i += 1;
                     continue;
                 }
-                curve.keys.edit(|list| list.erase(i, i + 1));
-                if worst(curve) <= tolerance {
-                    removed += 1;
+                let kept: Vec<_> = group.iter().map(|&q| l.at(q).map(|c| c.keys.clone()).unwrap_or_default()).collect();
+                for &q in &group {
+                    let Some(curve) = l.at_mut(q) else { continue };
+                    if let Some(k) = if q == p { Some(i) } else { curve.keys.keys().iter().position(|k| (k.frame - at).abs() < 1e-3) } {
+                        curve.keys.edit(|list| list.erase(k, k + 1));
+                    }
+                }
+                if worst(l) <= tolerance {
+                    removed += group.len();
                     any = true;
                 } else {
-                    curve.keys.edit(|list| list.insert(i, k));
+                    for (&q, keys) in group.iter().zip(kept) {
+                        if let Some(curve) = l.at_mut(q) {
+                            curve.keys = keys;
+                        }
+                    }
                     i += 1;
                 }
             }
@@ -4739,6 +4766,98 @@ mod tests {
         }
         let names: std::collections::HashSet<String> = all.iter().map(|p| p.text("name").to_string()).collect();
         assert_eq!(names.len(), all.len(), "every name once");
+    }
+
+    /// A position's dimensions are keyed together until they are separated; the rotations of a
+    /// layer in depth each for itself, also where a file says otherwise.
+    #[test]
+    fn a_rotation_is_keyed_by_itself_and_a_position_whole() {
+        let mut scene = Scene::default();
+        add_layer(&mut scene, "rect", &Wtf8::new());
+        let l = Arc::make_mut(&mut scene.layers[0]);
+        l.three_d = true;
+        l.separate_rotation = false;
+        let axes = |scene: &Scene, list: [usize; 3]| list.map(|p| scene.layers[0].p[p].keys.len());
+        let (turns, places) = ([slot::ROTATION_X, slot::ROTATION_Y, slot::ROTATION], [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z]);
+        for p in [slot::ROTATION_Y, slot::POSITION_Y] {
+            set_animated(&mut scene, 0, p, 5.0, 1.0, true);
+            set_property(&mut scene, 0, p, 9.0, 2.0);
+        }
+        // (Y's key at 9 is one for the whole position.)
+        assert_eq!((axes(&scene, turns), axes(&scene, places)), ([0, 2, 0], [1, 2, 1]));
+        assert_eq!(dimensions_with(&scene.layers[0], slot::ROTATION_X), [slot::ROTATION_X]);
+        assert_eq!(dimensions_with(&scene.layers[0], slot::POSITION_X), places);
+        set_property(&mut scene, 0, slot::POSITION_X, 20.0, 3.0);
+        set_property(&mut scene, 0, slot::ROTATION_X, 20.0, 3.0);
+        assert_eq!((axes(&scene, turns), axes(&scene, places)), ([0, 2, 0], [2, 3, 2]));
+    }
+
+    /// An Orientation's angles are one value: keyed together with what they are at that frame on
+    /// the shortest way, once around and no more; also a stacked transform's.
+    #[test]
+    fn an_orientation_is_keyed_whole_and_goes_once_around() {
+        let mut scene = Scene::default();
+        add_layer(&mut scene, "rect", &Wtf8::new());
+        let l = Arc::make_mut(&mut scene.layers[0]);
+        l.three_d = true;
+        let id = add_additional_transform(l, "");
+        let stacked = ["OrientationX", "OrientationY", "OrientationZ"].map(|n| l.find_extra(&crate::project::transform_curve(&id, n)).unwrap());
+        for own in [orientation::SLOTS, stacked] {
+            let keys = |scene: &Scene| own.map(|p| scene.layers[0].at(p).unwrap().keys.keys().iter().map(|k| (k.frame, k.value)).collect::<Vec<_>>());
+            set_property(&mut scene, 0, own[1], 0.0, -10.0);
+            assert_eq!(scene.layers[0].at(own[1]).unwrap().base, 350.0);
+            for (k, p) in own.into_iter().enumerate() {
+                set_animated(&mut scene, 0, p, 0.0, [0.0, 350.0, 0.0][k], true);
+            }
+            // Its keys' numbers go on from one another; what it is is once around.
+            set_property(&mut scene, 0, own[1], 20.0, 10.0);
+            assert_eq!(keys(&scene), [vec![(0.0, 0.0), (20.0, 0.0)], vec![(0.0, 350.0), (20.0, 370.0)], vec![(0.0, 0.0), (20.0, 0.0)]]);
+            let angle = |scene: &Scene, t: f64| own.map(|p| scene.layers[0].keyed_at(p, t));
+            assert_eq!((angle(&scene, 0.0), angle(&scene, 20.0)), ([0.0, 350.0, 0.0], [0.0, 10.0, 0.0]));
+            // In between X is set, and Y stays where it is on its way there: at nought.
+            set_property(&mut scene, 0, own[0], 10.0, 30.0);
+            let now = keys(&scene);
+            assert_eq!((now[0][1], now[2][1]), ((10.0, 30.0), (10.0, 0.0)));
+            assert!(now[1].len() == 3 && now[1][1].0 == 10.0 && (now[1][1].1 - 360.0).abs() < 1e-6, "{:?}", now[1]);
+            // The first of them turned past nought, and that between them gone again.
+            set_property(&mut scene, 0, own[1], 0.0, 100.0);
+            let picked: Vec<_> = own.into_iter().map(|p| (0, p, 1)).collect();
+            assert!(delete_keys(&mut scene, &picked));
+            assert_eq!(keys(&scene)[1], [(0.0, 100.0), (20.0, 10.0)]);
+            let one: Vec<_> = own.into_iter().flat_map(|p| [(0, p, 0), (0, p, 1)]).collect();
+            assert!(delete_keys(&mut scene, &one));
+            assert_eq!(own.map(|p| scene.layers[0].at(p).unwrap().base), [0.0, 100.0, 0.0]);
+        }
+    }
+
+    /// The Wiggler and the Smoother leave an Orientation's keys together, over nought as anywhere.
+    #[test]
+    fn an_orientation_is_wiggled_and_smoothed_whole() {
+        let mut scene = Scene { fps: 30, frames: 90, ..Scene::default() };
+        add_layer(&mut scene, "rect", &Wtf8::new());
+        Arc::make_mut(&mut scene.layers[0]).three_d = true;
+        for (p, v) in orientation::SLOTS.into_iter().zip([0.0, 340.0, 0.0]) {
+            set_animated(&mut scene, 0, p, 0.0, v, true);
+        }
+        set_property(&mut scene, 0, slot::ORIENTATION_Y, 40.0, 20.0);
+        let picks = |scene: &Scene| orientation::SLOTS.into_iter().flat_map(|p| (0..scene.layers[0].p[p].keys.len()).map(move |k| (0, p, k))).collect::<BTreeSet<Pick>>();
+        let frames = |scene: &Scene| orientation::SLOTS.map(|p| scene.layers[0].p[p].keys.keys().iter().map(|k| k.frame).collect::<Vec<_>>());
+        let all = picks(&scene);
+        wiggle_keys(&mut scene, &all, 6.0, 0.5, true, 7).unwrap();
+        let wiggled = frames(&scene);
+        assert!(wiggled[0].len() > 5 && wiggled.iter().all(|f| *f == wiggled[0]), "{wiggled:?}");
+        for (t, y) in [(10.0, 350.0), (20.0, 0.0), (30.0, 10.0)] {
+            let now = scene.layers[0].keyed_at(slot::ORIENTATION_Y, t);
+            assert!(orientation::shortest(y, now).abs() < 1.5, "{t}: {now}");
+        }
+        let all = picks(&scene);
+        smooth_keys(&mut scene, &all, 2.0);
+        let smoothed = frames(&scene);
+        assert!(smoothed[0].len() < wiggled[0].len() && smoothed.iter().all(|f| *f == smoothed[0]), "{smoothed:?}");
+        for (t, y) in [(10.0, 350.0), (20.0, 0.0), (30.0, 10.0)] {
+            let now = scene.layers[0].keyed_at(slot::ORIENTATION_Y, t);
+            assert!(orientation::shortest(y, now).abs() < 3.5, "{t}: {now}");
+        }
     }
 
     /// A layer with hundreds of keyed settings opens again as it was saved.

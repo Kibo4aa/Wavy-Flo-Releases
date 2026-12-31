@@ -971,6 +971,7 @@ impl State {
 
     /// The Main changed (its step already taken).
     pub fn mark(&mut self) {
+        wavy_core::orientation::settle_all(&mut self.scene);
         self.dirty = true;
         self.changes += 1;
     }

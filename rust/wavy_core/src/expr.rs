@@ -66,7 +66,7 @@ pub const PUNCTS: [&str; 32] = [
 /// The names a program may use without defining them, with the numbers the
 /// evaluator knows them by (expressions.cpp `G`). The self-test holds the two
 /// lists to each other.
-pub const GLOBALS: [(&str, i32); 94] = [
+pub const GLOBALS: [(&str, i32); 95] = [
     ("time", 0), ("value", 1), ("index", 2), ("inPoint", 3), ("outPoint", 4), ("thisLayer", 5), ("thisComp", 6),
     ("thisProperty", 7), ("Math", 8), ("transform", 9), ("position", 10), ("scale", 11), ("rotation", 12),
     ("opacity", 13), ("anchorPoint", 14), ("xRotation", 15), ("yRotation", 16), ("zRotation", 12), ("true", 17),
@@ -82,7 +82,7 @@ pub const GLOBALS: [(&str, i32); 94] = [
     ("sqrt", 73), ("pow", 74), ("min", 75), ("max", 76), ("sin", 77), ("cos", 78), ("tan", 79), ("asin", 80),
     ("acos", 81), ("atan", 82), ("atan2", 83), ("exp", 84), ("log", 85), ("sign", 86), ("trunc", 87), ("hypot", 88), ("smooth", 89),
     // After Effects' own that the Qt program has not.
-    ("hexToRgb", 90), ("loopInDuration", 91), ("loopOutDuration", 92),
+    ("hexToRgb", 90), ("loopInDuration", 91), ("loopOutDuration", 92), ("orientation", 93),
 ];
 const G_RANDOM: i32 = 26;
 const G_GAUSS_RANDOM: i32 = 27;
@@ -167,7 +167,7 @@ pub struct UserFunction {
 
 /// Names of the program's own that an expression may still use for a
 /// variable of its own, as expressions written before them did.
-const SOFT: [&str; 1] = ["smooth"];
+const SOFT: [&str; 2] = ["smooth", "orientation"];
 
 impl Program {
     /// A node's text, as the C++ node held it.

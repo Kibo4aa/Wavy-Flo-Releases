@@ -284,19 +284,22 @@ pub(crate) fn whip_into(ctx: &egui::Context, s: &mut State, row: &ExprRow, to: &
 
 // ---- The row's left side ------------------------------------------------------------
 
-/// Where the switches stand: where a property row's values begin, so the
-/// name before them is read whole ("Expression: Anchor Point").
-const SWITCHES: f32 = 240.0;
+/// How far before the column of the values the switches' room begins: the first
+/// one's mark then begins where a property row's values do.
+const SWITCHES: f32 = 4.0;
+/// How far before its property's name a row's begins: under the keyframe icon,
+/// for it to be read whole ("Expression: Anchor Point").
+const BEFORE: f32 = 18.0;
 
 /// The row's name and its switches, and a warning where it is wrong. The
 /// pick whip pressed: where it was, for the Timeline to drag it from.
-pub(crate) fn cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, (left, marks): (f32, Option<(f32, f32)>), row: &ExprRow, top: f32) -> Option<Pos2> {
+pub(crate) fn cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, (left, values, marks): (f32, f32, Option<(f32, f32)>), row: &ExprRow, top: f32) -> Option<Pos2> {
     let Some(l) = s.scene.layers.get(row.layer).cloned() else { return None };
     let mid = top + 11.0;
     let id = ui.scope_id().with(("expression row", row.layer, row.axes.clone()));
     // (On a phone they are the marks beside the time, each as broad as those: it is seen what
     // they are of, for that is the row over this one.)
-    let name_room = if marks.is_some() { Rect::NOTHING } else { Rect::from_min_max(Pos2::new(left + row.name_left, top), Pos2::new(left + SWITCHES - 4.0, top + 22.0)) };
+    let name_room = if marks.is_some() { Rect::NOTHING } else { Rect::from_min_max(Pos2::new(left + row.name_left - BEFORE, top), Pos2::new(values - SWITCHES - 4.0, top + 22.0)) };
     painter.with_clip_rect(name_room.intersect(painter.clip_rect())).text(
         Pos2::new(name_room.left(), mid),
         Align2::LEFT_CENTER,
@@ -305,7 +308,7 @@ pub(crate) fn cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, (
         theme::hex(0xC8CCD4),
     );
     let on = row.axes.iter().any(|&q| l.at(q).is_some_and(|c| c.expression_on));
-    let x0 = left + SWITCHES;
+    let x0 = values - SWITCHES;
     let place = |k: f32| Pos2::new(marks.map_or(x0 + 8.0 + 18.0 * k, |(from, wide)| from + wide * (k + 0.5)), mid);
     let reach = marks.map_or(Vec2::splat(15.0), |(_, wide)| Vec2::new(wide, 22.0));
     let hit = |ui: &mut egui::Ui, at: Pos2, salt: &str, tip: &str| ui.interact(Rect::from_center_size(at, reach), id.with(salt), Sense::click()).on_hover_text(tip);
@@ -606,7 +609,7 @@ const LANGUAGE: &[(&str, &[&str])] = &[
             "effect(\"name\")(\"parameter\")",
         ],
     ),
-    ("Layer Transform", &["transform.anchorPoint", "transform.position", "transform.scale", "transform.rotation", "transform.opacity", "transform.xRotation", "transform.yRotation"]),
+    ("Layer Transform", &["transform.anchorPoint", "transform.position", "transform.scale", "transform.rotation", "transform.opacity", "transform.orientation", "transform.xRotation", "transform.yRotation"]),
     (
         "Layer Space Transforms",
         &[

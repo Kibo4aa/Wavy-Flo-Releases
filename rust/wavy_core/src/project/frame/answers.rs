@@ -314,7 +314,7 @@ impl Run<'_, '_> {
             v = self.own_value(frame);
         } else if let Some(li) = li {
             let l = self.f.layer(li);
-            let keyed = |part: i32| l.at(part.max(0) as usize).map_or(0.0, |p| p.keyed_at(frame));
+            let keyed = |part: i32| l.keyed_at(part.max(0) as usize, frame);
             if reference.slot_count <= 1 {
                 v = Value::number(shown(reference.parts[0], keyed(reference.parts[0])));
             } else {

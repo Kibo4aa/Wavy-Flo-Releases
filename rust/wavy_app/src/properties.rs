@@ -310,7 +310,7 @@ fn shown(s: &State, li: Option<usize>) -> Arc<Layer> {
 /// A property of the layer as it stands at the playhead.
 pub(crate) fn value_now(s: &State, li: usize, index: usize) -> f64 {
     let l = &s.scene.layers[li];
-    l.at(index).map_or(0.0, |p| p.keyed_at(s.scene.frame - l.start))
+    l.keyed_at(index, s.scene.frame - l.start)
 }
 
 /// setValue: a property of the layer set at the playhead -- a key there once
@@ -449,9 +449,9 @@ fn main_page(ui: &mut egui::Ui, s: &mut State, li: Option<usize>) {
     // in percent, the layer keeping a factor.
     let plain = Num::new(-100000.0, 100000.0).shown(1);
     let percent = plain.suffix(" %");
-    let anchors = [plain.tip("Anchor X"), plain.tip("Anchor Y")];
-    let positions = [plain.tip("Position X"), plain.tip("Position Y"), plain.tip("Position Z")];
-    let scales = [percent.tip("Scale X"), percent.tip("Scale Y")];
+    let anchors = [plain.tip("X Anchor Point"), plain.tip("Y Anchor Point")];
+    let positions = [plain.tip("X Position"), plain.tip("Y Position"), plain.tip("Z Position")];
+    let scales = [percent.tip("X Scale"), percent.tip("Y Scale")];
     let turns = [plain.angle().tip("Rotation")];
     let mut anchor = [kept(l.main_anchor_x), kept(l.main_anchor_y)];
     let mut position = vec![kept(l.main_x), kept(l.main_y)];
@@ -868,7 +868,7 @@ fn mask_page(ui: &mut egui::Ui, s: &mut State, li: Option<usize>) {
 /// Position: across, down, and into the depth where the layer has one.
 fn steps(ui: &mut egui::Ui, s: &mut State, li: Option<usize>, name: &'static str, (live, deep): (bool, bool), values: [f64; 3], of: impl FnOnce(&mut Layer) -> [&mut f64; 3]) {
     let px = Num::new(-100000.0, 100000.0).decimals(1);
-    let axes = [px.tip("Position X"), px.tip("Position Y"), px.tip("Position Z")];
+    let axes = [px.tip("X Position"), px.tip("Y Position"), px.tip("Z Position")];
     let mut values = values[..if deep { 3 } else { 2 }].to_vec();
     let at = Line::new(name).on(live).room(ui, 18.0);
     let done = page::values(ui, at, ("repeater", name), live, &mut values, &axes, None);

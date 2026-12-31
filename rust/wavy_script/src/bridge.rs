@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use wavy_core::edit;
 use wavy_core::keys;
+use wavy_core::orientation;
 use wavy_core::project::frame::Frames;
 use wavy_core::project::{self, slot, Color, Json, Layer, Object, Property, Scene, Wtf8, BLEND_MODES, MAX_LAYERS_PER_COMPOSITION, PROPERTY_COUNT, PROPERTY_KEYS, PROPERTY_NAMES};
 
@@ -808,7 +809,7 @@ impl Bridge {
                 let s = host.scene();
                 let frame = if num(2).is_finite() { num(2) } else { s.frame };
                 let l = &s.layers[li];
-                Ok(V::Num(l.at(index).map_or(0.0, |p| p.keyed_at(frame - l.start))))
+                Ok(V::Num(l.keyed_at(index, frame - l.start)))
             }
             "base" => {
                 let (li, index) = self.property(host, &text(0), int(1))?;
@@ -820,8 +821,10 @@ impl Bridge {
                     return Err("It has keyframes: set a value at a time instead (setValueAtTime / setAt)".into());
                 }
                 self.change(host);
-                if let Some(p) = Arc::make_mut(&mut host.scene().layers[li]).at_mut(index) {
-                    p.base = num(2);
+                let l = Arc::make_mut(&mut host.scene().layers[li]);
+                let value = orientation::written(l, index, 0.0, num(2));
+                if let Some(p) = l.at_mut(index) {
+                    p.base = value;
                 }
                 Ok(V::Undef)
             }
@@ -830,6 +833,8 @@ impl Bridge {
                 let l = &host.scene().layers[li];
                 let start = l.start;
                 let p = l.at(index).cloned().unwrap_or_default();
+                // An Orientation's angles are told once around, whatever way its keys go on.
+                let once = orientation::is_angle(l, index);
                 Ok(V::List(
                     p.keys
                         .keys()
@@ -837,7 +842,7 @@ impl Bridge {
                         .map(|k| {
                             map([
                                 ("frame", V::Num(k.frame + start)),
-                                ("value", V::Num(k.value)),
+                                ("value", V::Num(if once { orientation::wrapped(k.value) } else { k.value })),
                                 ("ease", V::from(ease_text(k.ease))),
                                 ("custom", V::Bool(k.custom)),
                                 ("absolute", V::Bool(k.absolute)),
@@ -858,8 +863,9 @@ impl Bridge {
                 self.change(host);
                 let l = Arc::make_mut(&mut host.scene().layers[li]);
                 let t = num(2) - l.start;
+                let value = orientation::written(l, index, t, num(3));
                 if let Some(p) = l.at_mut(index) {
-                    p.keys.edit(|list| keys::set(list, t, num(3)));
+                    p.keys.edit(|list| keys::set(list, t, value));
                 }
                 Ok(V::Undef)
             }
@@ -890,11 +896,15 @@ impl Bridge {
                 self.change(host);
                 let frame = host.scene().frame;
                 let l = Arc::make_mut(&mut host.scene().layers[li]);
-                let start = l.start;
-                if let Some(p) = l.at_mut(index) {
-                    let held = p.keyed_at(frame - start);
-                    p.keys.edit(|list| list.clear());
-                    p.base = held;
+                let t = frame - l.start;
+                // An Orientation lets go of its three at once: they are one turn.
+                let all = if orientation::is_angle(l, index) { l.dimensions_with(index) } else { vec![index] };
+                let held: Vec<(usize, f64)> = all.into_iter().map(|i| (i, l.keyed_at(i, t))).collect();
+                for (i, value) in held {
+                    if let Some(p) = l.at_mut(i).filter(|p| !p.keys.is_empty()) {
+                        p.keys.edit(|list| list.clear());
+                        p.base = value;
+                    }
                 }
                 Ok(V::Undef)
             }

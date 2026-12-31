@@ -19,4 +19,10 @@ Your own effects, scripts and extensions: Documents > Wavy-Flo.
 TAKING IT AWAY
 Put Wavy-Flo RS in the Trash. The folders above stay.
 
+ITS LICENCE
+Wavy-Flo is free software under the GNU General Public License, version 3 or
+later. Its source: https://github.com/Kibo4aa/Wavy-Flo-Releases
+The licence, and those of the work by others in it, are in the application:
+right-click it, Show Package Contents, Contents > Resources.
+
 Something wrong? https://github.com/Kibo4aa/Wavy-Flo-Releases/issues

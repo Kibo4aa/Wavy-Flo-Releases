@@ -928,6 +928,8 @@
     { attr: 'yPosition', name: 'Y Position', match: 'ADBE Position_1', keys: ['positionY'], factor: 1 },
     { attr: 'zPosition', name: 'Z Position', match: 'ADBE Position_2', keys: ['positionZ'], factor: 1 },
     { attr: 'scale', name: 'Scale', match: 'ADBE Scale', keys: ['scaleX', 'scaleY', 'scaleZ'], factor: 100, units: 'percent' },
+    { attr: 'orientation', name: 'Orientation', match: 'ADBE Orientation', keys: ['orientationX', 'orientationY', 'orientationZ'],
+      factor: 1, units: 'degrees' },
     { attr: 'xRotation', name: 'X Rotation', match: 'ADBE Rotate X', keys: ['rotationX'], factor: 1, units: 'degrees' },
     { attr: 'yRotation', name: 'Y Rotation', match: 'ADBE Rotate Y', keys: ['rotationY'], factor: 1, units: 'degrees' },
     { attr: 'rotation', alt: 'Z Rotation', name: 'Rotation', match: 'ADBE Rotate Z', keys: ['rotation'], factor: 1, units: 'degrees' },
@@ -1095,7 +1097,7 @@
     g.__children = function () {
       var threeD = layer.__w.threeD;
       return TRANSFORM.filter(function (s) {
-        return threeD || (s.attr !== 'zPosition' && s.attr !== 'xRotation' && s.attr !== 'yRotation');
+        return threeD || (s.attr !== 'zPosition' && s.attr !== 'orientation' && s.attr !== 'xRotation' && s.attr !== 'yRotation');
       }).map(function (s, i) {
         var spec = s;
         if (spec.keys.length === 3 && !threeD) {

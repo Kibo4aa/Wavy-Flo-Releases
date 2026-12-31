@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use wavy_core::project::transform::Transform;
-use wavy_core::project::{new_id, slot, Json, Layer, Object, Picture, Scene, Wtf8, PROPERTY_COUNT};
+use wavy_core::project::{new_id, slot, Json, Layer, Object, Picture, Scene, Wtf8, PLACING, PROPERTY_COUNT};
 
 use crate::app::State;
 
@@ -452,7 +452,7 @@ fn nine(t: &Transform) -> [f64; 9] {
 
 /// The shape layer made of a traced layer: placed, timed and moved as it is,
 /// and nothing of what it drew.
-fn outline_layer(source: &Layer) -> Layer {
+pub(crate) fn outline_layer(source: &Layer) -> Layer {
     let mut shape = source.clone();
     shape.id = new_id();
     shape.kind = Wtf8::from("shape");
@@ -494,7 +494,9 @@ fn outline_layer(source: &Layer) -> Layer {
     shape.particles_on = false;
     shape.tracks.clear();
     let plain = Layer::default();
-    shape.p[slot::SHAPE_WIDTH..PROPERTY_COUNT].clone_from_slice(&plain.p[slot::SHAPE_WIDTH..PROPERTY_COUNT]);
+    for i in (slot::SHAPE_WIDTH..PROPERTY_COUNT).filter(|i| !PLACING.contains(i)) {
+        shape.p[i] = plain.p[i].clone();
+    }
     // Its own transforms' curves kept; those of what it no longer has, not.
     for id in shape.extra_curve_ids.clone() {
         if !id.as_bytes().starts_with(b"Xform/") {

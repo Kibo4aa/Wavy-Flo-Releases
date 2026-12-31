@@ -166,6 +166,7 @@ pub mod g {
     pub const HEX_TO_RGB: i32 = 90;
     pub const LOOP_IN_DURATION: i32 = 91;
     pub const LOOP_OUT_DURATION: i32 = 92;
+    pub const ORIENTATION: i32 = 93;
 }
 
 /// A value's text: none, a piece of the program's own text, or text of its own.
@@ -1292,7 +1293,7 @@ impl<'a> Run<'a> {
                         _ => value,
                     })
                 }
-                g::POSITION..=g::Y_ROTATION => {
+                g::POSITION..=g::Y_ROTATION | g::ORIENTATION => {
                     let word = crate::expr::word(n.word as usize).unwrap_or("");
                     let mut buffer = [0u16; 32];
                     let name = ascii(if word == "zRotation" { "rotation" } else { word }, &mut buffer);

@@ -10,7 +10,7 @@ use eframe::egui;
 use wavy_core::edit;
 use wavy_core::keys::Key;
 use wavy_core::project::frame::Frames;
-use wavy_core::project::{slot, Layer, Wtf8, PROPERTY_COUNT, PROPERTY_KEYS, PROPERTY_NAMES};
+use wavy_core::project::{slot, Layer, Wtf8, PROPERTY_COUNT, PROPERTY_KEYS};
 
 use crate::app::State;
 use crate::theme;
@@ -32,14 +32,6 @@ fn plural(n: usize) -> &'static str {
     }
 }
 
-fn property_name(l: &Layer, p: usize) -> String {
-    if p < PROPERTY_COUNT {
-        PROPERTY_NAMES[p].to_string()
-    } else {
-        l.extra_curve_ids.get(p - PROPERTY_COUNT).map_or_else(String::new, |id| id.to_string())
-    }
-}
-
 fn text_of(l: &Layer, p: usize) -> String {
     l.at(p).map_or_else(String::new, |c| String::from_utf16_lossy(c.expression.text()).trim().to_string())
 }
@@ -52,10 +44,11 @@ pub(crate) fn link_texts(l: &Layer, properties: &[usize]) -> Vec<String> {
         .iter()
         .map(|&p| {
             if p < PROPERTY_COUNT {
-                let groups: [(&str, [usize; 3]); 3] = [
+                let groups: [(&str, [usize; 3]); 4] = [
                     ("position", [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z]),
                     ("scale", [slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z]),
                     ("anchorPoint", [slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z]),
+                    ("orientation", wavy_core::orientation::SLOTS),
                 ];
                 for (name, axes) in groups {
                     if let Some(at) = axes.iter().position(|&a| a == p) {
@@ -132,10 +125,7 @@ pub fn copy(s: &mut State, li: usize, properties: &[usize], link: bool) {
     let Some(l) = s.scene.layers.get(li) else { return };
     let kept: Vec<usize> = properties.iter().copied().filter(|&p| l.at(p).is_some()).collect();
     let Some(&first) = kept.first() else { return };
-    let mut name = property_name(l, first);
-    if kept.len() > 1 && name.ends_with(" X") {
-        name.truncate(name.len() - 2);
-    }
+    let name = crate::timelinerows::together(l, first, kept.len());
     let texts = if link { link_texts(l, &kept) } else { kept.iter().map(|&p| text_of(l, p)).collect() };
     if texts.iter().all(String::is_empty) {
         s.status = if link { format!("No expression can read {name}.") } else { format!("{name} has no expression to copy.") };
@@ -193,7 +183,7 @@ pub fn paste(s: &mut State, onto: Option<(usize, Vec<usize>)>) {
                             (None, Some(id)) => PROPERTY_COUNT + l.extra_curve_ids.iter().position(|e| e == id)?,
                             _ => return None,
                         };
-                        let depth = [slot::POSITION_Z, slot::SCALE_Z, slot::ANCHOR_Z, slot::ROTATION_X, slot::ROTATION_Y].contains(&p);
+                        let depth = [slot::POSITION_Z, slot::SCALE_Z, slot::ANCHOR_Z, slot::ROTATION_X, slot::ROTATION_Y].contains(&p) || wavy_core::orientation::SLOTS.contains(&p);
                         (l.three_d || !depth).then(|| (p, text.clone()))
                     })
                     .collect();

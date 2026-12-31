@@ -719,6 +719,52 @@ mod tests {
         assert_eq!(link.borrow().host.scene.layers.len(), 4);
     }
 
+    /// Orientation from a script, by both of its ways of saying things: three angles of a layer
+    /// in depth, each once around, going the shortest way between their keys; none of a flat
+    /// layer's; a stacked transform's too.
+    #[test]
+    fn a_layers_orientation() {
+        let (link, mut run) = rig(Scene { frames: 60, fps: 30, ..Scene::default() });
+        let ran = run.run_text(
+            r#"
+      var box = wavy.project.main.addShape('rect', { name: 'Box' });
+      box.threeD = true;
+      box.orientation = [0, 370, -90];
+      var still = box.orientation.value.join(',') + ' ' + box.prop('orientationY').value;
+      box.orientation.setAt(0, [0, 350, 0]).setAt(20, [0, 10, 0]);
+      var said = box.orientation.keyFrames.join(',') + ' ' + box.prop('orientationY').keys.map(function (k) { return k.value; }).join(',');
+      var way = [0, 5, 10, 15, 20].map(function (f) { return Math.round(box.orientation.valueAt(f)[1] * 1000) / 1000; }).join(',');
+      box.opacity.expression = 'transform.orientation[1]';
+      var read = box.opacity.valueAt(20);
+
+      var ae = app.project.activeItem.layer('Box').property('Transform').property('Orientation');
+      var names = [ae.matchName, ae.numKeys, ae.keyValue(1).join('/'), ae.keyValue(2).join('/'), ae.unitsText].join(' ');
+      ae.setValueAtTime(1, [30, 0, 0]);
+      var added = ae.numKeys + ' ' + app.project.activeItem.layer('Box').orientation.keyValue(3).join('/');
+      wavy.project.frame = 15;
+      box.orientation.clearKeys();
+      var held = box.orientation.keyFrames.length + ' ' + box.orientation.value.map(function (v) { return Math.round(v * 1000) / 1000; }).join(',');
+
+      var more = box.addTransform('Lean');
+      more.orientation = [0, 0, 400];
+      var leaning = more.orientation.value.join(',');
+      box.threeD = false;
+      var flat = app.project.activeItem.layer('Box').property('Transform').property('Orientation');
+    "#,
+            "orientation-test.js",
+        );
+        assert_eq!(ran, Ok(()));
+        assert_eq!(run.evaluate("still"), "0,10,270 10");
+        assert_eq!((run.evaluate("said"), run.evaluate("way")), ("0,20 350,10".to_string(), "350,355,0,5,10".to_string()));
+        assert_eq!(run.evaluate("read"), "0.1");
+        assert_eq!(run.evaluate("names"), "ADBE Orientation 2 0/350/0 0/10/0 degrees");
+        assert_eq!(run.evaluate("added"), "3 30/0/0");
+        assert_eq!(run.evaluate("held"), "0 0,5,0");
+        assert_eq!(run.evaluate("leaning"), "0,0,40");
+        assert_eq!(run.evaluate("flat"), "null");
+        assert_eq!(link.borrow().host.scene.layers[0].p[wavy_core::project::slot::ORIENTATION_Y].base.round(), 5.0);
+    }
+
     #[test]
     fn expression_controls() {
         let (link, mut run) = rig(Scene { frames: 60, ..Scene::default() });

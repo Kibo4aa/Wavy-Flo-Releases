@@ -34,13 +34,19 @@ use crate::theme;
 /// The version this build is.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Where updates are asked for when no other address is set: the releases of
-/// Wavy-Flo RS (installer/publish_release.py), apart from the C++ program's
-/// Wavy-Flo-Releases.
-pub const DEFAULT_SOURCE: &str = "https://api.github.com/repos/Kibo4aa/Wavy-Flo-RS-Releases/releases/latest";
+/// Where updates are asked for when no other address is set: Wavy-Flo's own
+/// releases, the C++ program's and since 0.57.0 this one's too
+/// (installer/publish_release.py). While the latest there is still the C++
+/// program's, it is older than any of these, and nothing is offered. (Versions
+/// up to 0.57.0 ask Wavy-Flo-RS-Releases.)
+pub const DEFAULT_SOURCE: &str = "https://api.github.com/repos/Kibo4aa/Wavy-Flo-Releases/releases/latest";
 
-/// Those releases' page, for About's Downloads.
-pub const DOWNLOADS: &str = "https://github.com/Kibo4aa/Wavy-Flo-RS-Releases/releases/latest";
+/// What to download there, for About's Downloads: not the latest release, which
+/// may be the C++ program's.
+pub const DOWNLOADS: &str = "https://github.com/Kibo4aa/Wavy-Flo-Releases#download-and-install";
+
+/// A version's own page there, with what is new in it: this and the version.
+const WHAT_IS_NEW: &str = "https://github.com/Kibo4aa/Wavy-Flo-Releases/releases/tag/v";
 
 /// The installer's UpgradeCode (installer/make_msi.py, which never changes
 /// it): how a copy knows it was installed from Wavy-Flo RS's .msi.
@@ -595,7 +601,7 @@ fn updated_window(ctx: &egui::Context, s: &mut State) {
         .show(ctx, |ui| {
             ui.label(RichText::new(format!("Wavy-Flo is updated to {version}")).size(14.0).strong().color(blue));
             ui.horizontal(|ui| {
-                ui.hyperlink_to("What's new", DOWNLOADS.replace("/releases/latest", &format!("/releases/tag/v{version}")));
+                ui.hyperlink_to("What's new", format!("{WHAT_IS_NEW}{version}"));
                 ui.add_space(12.0);
                 close = ui.button("OK").clicked();
             });
@@ -1927,6 +1933,30 @@ mod tests {
         assert_eq!(replace_ignoring_case("C:\\Users\\Bob\\x and bob", "bob", "<user>"), "C:\\Users\\<user>\\x and <user>");
     }
 
+    /// The latest release where updates are asked for is the C++ program's
+    /// until this one's is made that: older than any of these, so nothing is
+    /// offered, and no complaint made of it either, however this copy came here.
+    #[test]
+    fn the_cpp_programs_release_is_no_update() {
+        let latest = r#"{"tag_name": "v0.43.1", "body": "", "assets": [{"name": "Wavy-Flo-0.43.1-win64.zip", "browser_download_url": "https://x/a.zip", "size": 1000}]}"#;
+        for installed in [Installed::Msi, Installed::Setup, Installed::Loose, Installed::Mac] {
+            let told = parse_manifest(latest.as_bytes(), DEFAULT_SOURCE, installed).expect("a version");
+            assert!(compare_versions(&told.version, VERSION).is_lt(), "{}", told.version);
+        }
+    }
+
+    /// The address itself asked, as Help > Check for Updates asks it: it
+    /// answers, and with a version that is read. (By hand, before a release:
+    /// it needs the network.)
+    #[test]
+    #[ignore]
+    fn the_update_address_answers() {
+        let (status, body, from) = ask(DEFAULT_SOURCE).expect("an answer");
+        assert_eq!(status, 200);
+        let told = parse_manifest(&body, &from, installed()).expect("a version");
+        println!("{DEFAULT_SOURCE}: {} ({}), against {VERSION}: {:?}", told.version, told.file_name, compare_versions(&told.version, VERSION));
+    }
+
     /// A folder of one's own as the update address (what
     /// installer/publish_release.py --folder writes): its versions.json read,
     /// the newest .msi found beside it, copied as a download is and checked.
@@ -1976,8 +2006,9 @@ mod tests {
         // Out of sight, no window of Windows Installer's own: a small one of its own instead.
         assert!(MSI_INSTALL.contains("'/qn'") && MSI_INSTALL.contains("'/norestart'") && !MSI_INSTALL.contains("'/passive'"));
         assert!(MSI_INSTALL.find("$splash.Show()").expect("says so") < install && MSI_INSTALL.contains(UPDATE_RESULT));
-        // The address is Wavy-Flo RS's own, not the C++ program's.
-        assert!(DEFAULT_SOURCE.contains("/Wavy-Flo-RS-Releases/") && DOWNLOADS.contains("/Wavy-Flo-RS-Releases/"));
+        // All of them on Wavy-Flo's own page.
+        let page = "/Kibo4aa/Wavy-Flo-Releases";
+        assert!(DEFAULT_SOURCE.ends_with(&format!("{page}/releases/latest")) && DOWNLOADS.contains(page) && WHAT_IS_NEW.contains(page));
     }
 
     /// Updated: newer than the version last opened, or -- none remembered

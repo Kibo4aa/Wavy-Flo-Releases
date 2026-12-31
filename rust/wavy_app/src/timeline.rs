@@ -14,8 +14,9 @@
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Key, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
+use wavy_core::orientation;
 use wavy_core::project::frame::Frames;
-use wavy_core::project::{slot, Color, Json, Layer, Object as JsonObject, Scene, Wtf8, BLEND_MODES};
+use wavy_core::project::{slot, Color, Json, Layer, Object as JsonObject, Scene, Wtf8, BLEND_MODES, PLACING};
 
 use crate::app::{State, Tab, WindowAsk};
 use crate::markers::{self, Grip, Held};
@@ -644,7 +645,18 @@ fn ROW() -> f32 {
 }
 #[allow(non_snake_case)]
 fn PROP() -> f32 {
-    small::pick(28.0, 19.0)
+    small::pick(28.0, if for_a_finger() { 19.0 } else { 17.0 })
+}
+/// A heading's: as low as the rows under it, as After Effects has them.
+#[allow(non_snake_case)]
+fn HEAD() -> f32 {
+    small::pick(ROW(), if for_a_finger() { ROW() } else { PROP() })
+}
+/// Whether the rows are touched, on an iPad as well as on a phone: they keep the height a
+/// finger finds.
+fn for_a_finger() -> bool {
+    static TOUCHED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TOUCHED.get_or_init(|| crate::touch::folder().is_some())
 }
 /// The first of those two lines: the second, where a finger changes the values, is higher.
 const NAME: f32 = 12.0;
@@ -664,8 +676,15 @@ fn LEAD() -> f32 {
 fn AROUND() -> f32 {
     small::pick(finger::BEFORE_TIME + finger::AFTER_TIME, 30.0)
 }
-/// Where a property's values begin.
-pub(crate) const VALUES: f32 = 242.0;
+/// How near the names a property's values begin at the nearest, and how much is kept for a line
+/// of them, with the pick whip after it ([`Cols::values`]).
+const NEAREST: f32 = 244.0;
+const VALUES_TAKE: f32 = 180.0;
+/// How far into its column the cell of a layer's mode is.
+const MODE_IN: f32 = 2.0;
+/// Where a property's keys are gone through, on a computer: under the switches of its layer,
+/// as After Effects has it, in their middle.
+const KEYS: f32 = BEFORE_WIDE / 2.0;
 
 /// A layer's switches stand in two groups, their squares close together: those
 /// before its name, in After Effects' order, and those after all else.
@@ -754,8 +773,9 @@ fn tops_of(rows: &[Row]) -> (Vec<f32>, f32) {
 fn height(row: &Row) -> f32 {
     match row {
         Row::Property(..) => PROP(),
+        Row::Group(..) => HEAD(),
         Row::Expression(e) => crate::exprfield::height(e),
-        _ => ROW(),
+        Row::Layer(_) => ROW(),
     }
 }
 
@@ -938,6 +958,13 @@ impl Cols {
     }
     fn matte(self) -> f32 {
         self.after() - self.c.matte
+    }
+    /// Where the values of the rows under a layer begin, and what a heading has besides its
+    /// name: one column, under the layers' modes, as far from the names as After Effects has
+    /// them and like there taken along when the columns are dragged -- but never so near that
+    /// the names have no room, nor so far that the values have none.
+    fn values(self) -> f32 {
+        self.left + (self.blend() + MODE_IN - self.left).min(self.shown - VALUES_TAKE).max(UNDER + NEAREST)
     }
     /// Where the switches after all else have their room.
     fn after(self) -> f32 {
@@ -1387,9 +1414,12 @@ fn key_tip(s: &State, li: usize, p: usize, k: usize) -> Option<String> {
     // As the property's row writes it: a percent, an angle in turns and
     // degrees, a number, each to a tenth.
     let value = if crate::timelinerows::percent(l, p) {
-        format!("{} %", crate::params::written(key.value * 100.0, 1))
+        let v = key.value * 100.0;
+        format!("{}%", crate::params::written(v, if p == slot::OPACITY && whole(v) { 0 } else { 1 }))
     } else if crate::timelinerows::angle(l, p) {
         crate::params::Num::new(f64::MIN, f64::MAX).decimals(1).angle().text(key.value, crate::params::decimal_mark())
+    } else if orientation::is_angle(l, p) {
+        format!("{}\u{b0}", crate::params::written(orientation::wrapped(key.value), 1))
     } else {
         crate::params::written(key.value, 1)
     };
@@ -1419,8 +1449,14 @@ fn drag_readout(s: &State) -> Option<String> {
     let gone = (key.frame - was).round() as i64;
     let mut text = format!("00:{:02}:{:02}:{:02}   {}{} f", frame / fps / 60, frame / fps % 60, frame % fps, if gone >= 0 { "+" } else { "\u{2212}" }, gone.abs());
     if s.timeline.graph {
-        let percent = crate::timelinerows::percent(l, p);
-        text += &format!("   {}{}", crate::params::written(key.value * if percent { 100.0 } else { 1.0 }, 2), if percent { " %" } else { "" });
+        let (shown, unit) = if crate::timelinerows::percent(l, p) {
+            (key.value * 100.0, "%")
+        } else if orientation::is_angle(l, p) {
+            (orientation::wrapped(key.value), "\u{b0}")
+        } else {
+            (key.value, "")
+        };
+        text += &format!("   {}{unit}", crate::params::written(shown, 2));
     }
     Some(text)
 }
@@ -2452,7 +2488,7 @@ fn layer_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, cols: 
     // Blend mode.
     let can_blend = !matches!(l.kind.as_bytes(), b"camera" | b"light" | b"empty");
     let blend = if can_blend { BLEND_MODES.iter().find(|(k, _)| l.blend_mode.to_str() == *k).map_or("Normal", |(_, n)| n) } else { "\u{2014}" };
-    let at = Rect::from_min_size(Pos2::new(cols.blend() + 2.0, top + 3.0), Vec2::new(cols.c.blend - 4.0, 16.0));
+    let at = Rect::from_min_size(Pos2::new(cols.blend() + MODE_IN, top + 3.0), Vec2::new(cols.c.blend - 4.0, 16.0));
     pill(painter, at, blend, l.blend_mode != "normal", can_blend);
     let r = click(ui, at, "blend").on_hover_text(if can_blend { "Choose how this layer blends with layers below" } else { "This layer has no pixels to blend" });
     if can_blend && l.locked {
@@ -2706,9 +2742,10 @@ fn mask_ticks(ui: &mut egui::Ui, mask: &JsonObject) -> Option<JsonObject> {
 /// A mask's heading line: its colour, name, mode, Invert and lock. On a phone the last three
 /// are words, which end at `end`, to be touched for others; where that is not, after the name.
 #[allow(clippy::too_many_arguments)]
-fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left: f32, i: usize, m: usize, top: f32, end: Option<(&egui::Painter, f32)>) {
+fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, cols: Cols, i: usize, m: usize, top: f32, end: Option<(&egui::Painter, f32)>) {
+    let left = cols.under();
     let Some(mask) = s.scene.layers[i].masks.get(m).and_then(Json::as_object).cloned() else { return };
-    let mid = top + ROW() / 2.0;
+    let mid = top + HEAD() / 2.0;
     let id = ui.scope_id().with(("mask line", i, m));
     let mut changed = None;
     let colour = mask
@@ -2740,7 +2777,7 @@ fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left:
             }
         }
         let wide = |text: &str, large: f32| painter.layout_no_wrap(text.to_string(), FontId::proportional(large), Color32::WHITE).size().x + 1.0;
-        let room = Rect::from_min_max(Pos2::new(swatch.right() + 6.0, top), Pos2::new(painter.clip_rect().right() - 3.0, top + ROW()));
+        let room = Rect::from_min_max(Pos2::new(swatch.right() + 6.0, top), Pos2::new(painter.clip_rect().right() - 3.0, top + HEAD()));
         let (letters, ink, said) = (FontId::proportional(11.0), theme::hex(0xEEEEEE), theme::two(0x4CA3FF, 0xE2AD49));
         let Some((across, right)) = end else {
             // (Of a long name as much as leaves what is said after it to be read.)
@@ -2751,7 +2788,7 @@ fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left:
         };
         elided(painter, room, &name, letters.clone(), ink);
         across.text(Pos2::new(right, mid), Align2::RIGHT_CENTER, &says, letters, said);
-        let words = Rect::from_min_max(Pos2::new(right - wide(&says, 11.0), top), Pos2::new(right, top + ROW()));
+        let words = Rect::from_min_max(Pos2::new(right - wide(&says, 11.0), top), Pos2::new(right, top + HEAD()));
         let hit = ui.interact(words.expand2(Vec2::new(6.0, -2.0)), id.with("ways"), Sense::click());
         egui::Popup::menu(&hit).show(|ui| {
             small::pushed(ui, |ui| {
@@ -2766,14 +2803,16 @@ fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left:
         }
         return;
     }
-    let room = Rect::from_min_max(Pos2::new(swatch.right() + 6.0, top), Pos2::new(swatch.right() + 62.0, top + ROW()));
-    painter.with_clip_rect(room.intersect(painter.clip_rect())).text(Pos2::new(room.left(), mid), Align2::LEFT_CENTER, &name, FontId::proportional(11.0), theme::hex(0xD0D0D8));
+    let values = cols.values();
+    let room = Rect::from_min_max(Pos2::new(swatch.right() + 6.0, top), Pos2::new(values - 6.0, top + HEAD()));
+    elided(painter, room, &name, FontId::proportional(11.0), theme::hex(0xD0D0D8));
 
     let inverted = mask.bool_or("inverted", false);
     let mode = mask_mode(&mask);
-    let mode_box = Rect::from_min_size(Pos2::new(left + 188.0, mid - 9.0), Vec2::new(68.0, 18.0));
+    let high = (HEAD() - 2.0).min(18.0);
+    let mode_box = Rect::from_center_size(Pos2::new(values + 34.0, mid), Vec2::new(68.0, high));
     if theme::classic() {
-        pill(painter, mode_box.shrink2(Vec2::new(0.0, 1.0)), &mode, false, true);
+        pill(painter, mode_box, &mode, false, true);
     } else {
         painter.rect(mode_box, 3.0, theme::hex(0x26262B), Stroke::new(1.0, theme::hex(0x3E3E46)), StrokeKind::Middle);
         painter.text(Pos2::new(mode_box.left() + 6.0, mid), Align2::LEFT_CENTER, &mode, FontId::proportional(11.0), theme::hex(0xD0D0D8));
@@ -2790,7 +2829,7 @@ fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left:
         }
     });
 
-    let tick = Rect::from_min_size(Pos2::new(left + 262.0, mid - 6.0), Vec2::splat(12.0));
+    let tick = Rect::from_min_size(Pos2::new(values + 74.0, mid - 6.0), Vec2::splat(12.0));
     if theme::classic() {
         painter.rect_stroke(tick, 0.0, Stroke::new(1.0, theme::two(0, 0x858585)), StrokeKind::Inside);
     } else {
@@ -2801,12 +2840,12 @@ fn mask_heading(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, left:
         painter.add(Shape::line(vec![Pos2::new(tick.left() + 2.5, c.y), Pos2::new(c.x, tick.bottom() - 2.5), Pos2::new(tick.right() - 2.5, tick.top() + 2.5)], Stroke::new(1.5, Color32::WHITE)));
     }
     painter.text(Pos2::new(tick.right() + 5.0, mid), Align2::LEFT_CENTER, "Invert", FontId::proportional(11.0), theme::hex(0xA0A0AC));
-    if ui.interact(Rect::from_min_size(Pos2::new(left + 262.0, mid - 9.0), Vec2::new(56.0, 18.0)), id.with("invert"), Sense::click()).clicked() {
+    if ui.interact(Rect::from_min_size(Pos2::new(tick.left(), top), Vec2::new(56.0, HEAD())), id.with("invert"), Sense::click()).clicked() {
         changed = Some(with_mask_inverted(&mask, !inverted));
     }
 
     let locked = mask.bool_or("locked", false);
-    let lock = Rect::from_min_size(Pos2::new(left + 324.0, mid - 9.0), Vec2::splat(18.0));
+    let lock = Rect::from_center_size(Pos2::new(values + 145.0, mid), Vec2::new(18.0, high));
     let ink = theme::hex(if locked { 0xFFBE32 } else { 0x5A5A66 });
     let c = lock.center();
     painter.rect(Rect::from_min_size(c + Vec2::new(-4.0, -1.0), Vec2::new(8.0, 6.0)), 1.0, if locked { ink } else { Color32::TRANSPARENT }, Stroke::new(1.0, ink), StrokeKind::Middle);
@@ -3037,7 +3076,11 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
     // (On a phone in two lines, the key at the right end of the upper one: the numbers have
     // the lower one to themselves.)
     let (few, middle_of) = (cols.few, top + PROP() / 2.0);
-    let name_left = if few { row.name_left.min(104.0) } else { row.name_left };
+    let name_left = match row.guides {
+        _ if !few => row.name_left,
+        0 | 1 => 98.0,
+        _ => 104.0,
+    };
     let l = s.scene.layers[i].clone();
     guides(painter, left, top, PROP(), row.guides);
     let frame = s.scene.frame;
@@ -3118,12 +3161,13 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
     let name_room = if few {
         Rect::from_min_max(Pos2::new(left + name_left + 2.0, top + 1.0), Pos2::new(cols.edge() - KEY_HERE + 4.0, top + 1.0 + NAME))
     } else {
-        Rect::from_min_max(Pos2::new(left + name_left, top), Pos2::new(left + 172.0, top + PROP()))
+        Rect::from_min_max(Pos2::new(left + name_left, top), Pos2::new(cols.values() - 4.0, top + PROP()))
     };
-    // The name cut at the navigator.
+    // The name cut where the values begin.
     let font = FontId::proportional(11.0);
     let cut = painter.layout_no_wrap(name.to_string(), font.clone(), Color32::WHITE).size().x > name_room.width();
-    elided(painter, name_room, name, font, theme::hex(0xEEEEEE));
+    // (On Classic in the ink of the heading over it, as After Effects has them.)
+    elided(painter, name_room, name, font, theme::two(0xEEEEEE, 0xD8D8D8));
     let mut label = ui.interact(name_room, id.with("name"), Sense::click());
     if cut {
         label = label.on_hover_text(name);
@@ -3148,33 +3192,36 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
             s.timeline.graph_prop = Some((i, first));
         }
     }
-    // The keyframe navigator: back, the key here, on.
+    // The keyframe navigator: back, the key here, on. On a computer it is under the layer's
+    // switches, and there only for what has keys to go through: the first one is put with the
+    // keyframe icon.
     let times: Vec<f64> = axes.iter().filter_map(|&p| l.at(p)).flat_map(|c| c.keys.keys().iter().map(|k| k.frame)).collect();
     let before = times.iter().copied().filter(|&k| k < t - 1e-6).fold(None, |m: Option<f64>, k| Some(m.map_or(k, |m| m.max(k))));
     let after = times.iter().copied().filter(|&k| k > t + 1e-6).fold(None, |m: Option<f64>, k| Some(m.map_or(k, |m| m.min(k))));
     let here = times.iter().any(|&k| (k - t).abs() < 0.001);
-    let nav = if few { cols.edge() - KEY_HERE / 2.0 - 31.0 } else { left + 176.0 };
+    let gone_through = few || animated;
     let mid = if few { top + 1.0 + NAME / 2.0 } else { middle_of };
-    if few {
-        // (To the keys before and after go the marks beside Play.)
-    } else if theme::classic() {
-        for (x, d, some) in [(nav + 9.0, -5.0, before.is_some()), (nav + 49.0, 5.0, after.is_some())] {
-            let ink = theme::two(0, if some { 0xBDBDBD } else { 0x6E6E6E });
-            painter.add(Shape::convex_polygon(vec![Pos2::new(x, mid - 3.3), Pos2::new(x + d, mid), Pos2::new(x, mid + 3.3)], ink, Stroke::NONE));
+    let middle = Pos2::new(if few { cols.edge() - KEY_HERE / 2.0 } else { cols.left + KEYS }, mid);
+    // (On a phone to the keys before and after go the marks beside Play.)
+    for (side, some) in [(-1.0, before.is_some()), (1.0, after.is_some())].into_iter().filter(|_| animated && !few) {
+        let x = |by: f32| middle.x + side * by;
+        if theme::classic() {
+            let ink = theme::two(0, if some { 0xBDBDBD } else { 0x5E5E5E });
+            painter.add(Shape::convex_polygon(vec![Pos2::new(x(9.0), mid - 3.3), Pos2::new(x(14.0), mid), Pos2::new(x(9.0), mid + 3.3)], ink, Stroke::NONE));
+        } else {
+            let grey = Stroke::new(1.2, theme::hex(if some { 0x8E90A8 } else { 0x4A4C58 }));
+            painter.add(Shape::line(vec![Pos2::new(x(10.0), mid - 3.0), Pos2::new(x(14.0), mid), Pos2::new(x(10.0), mid + 3.0)], grey));
         }
-    } else {
-        let grey = Stroke::new(1.2, theme::hex(0x6E7088));
-        painter.add(Shape::line(vec![Pos2::new(nav + 8.0, mid - 3.0), Pos2::new(nav + 4.0, mid), Pos2::new(nav + 8.0, mid + 3.0)], grey));
-        painter.add(Shape::line(vec![Pos2::new(nav + 50.0, mid - 3.0), Pos2::new(nav + 54.0, mid), Pos2::new(nav + 50.0, mid + 3.0)], grey));
     }
     let eased = axes.iter().filter_map(|&p| l.at(p)).any(|c| {
         let keys = c.keys.keys();
         (0..keys.len()).any(|k| (keys[k].frame - t).abs() < 0.001 && (key_look(keys, k).into || key_look(keys, k).out))
     });
-    let middle = Pos2::new(nav + 31.0, mid);
     let larger = small::pick(1.3, 1.0);
     let at = |x: f32, y: f32| middle + Vec2::new(x, y) * larger;
-    if here && eased {
+    if !gone_through {
+        // Nothing to go through.
+    } else if here && eased {
         let ink = theme::hex(0x38A4FF);
         let glass = [at(-3.3, -3.6), at(3.3, -3.6), at(1.2, 0.0), at(3.3, 3.6), at(-3.3, 3.6), at(-1.2, 0.0)];
         fill_star(painter, middle, &glass, ink);
@@ -3184,9 +3231,9 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
         let diamond = vec![at(0.0, -3.5), at(3.5, 0.0), at(0.0, 3.5), at(-3.5, 0.0)];
         painter.add(Shape::convex_polygon(diamond, if here { blue } else { Color32::TRANSPARENT }, Stroke::new(1.0, if here { blue } else { theme::two(0x6E7088, if animated { 0xCACACA } else { 0x7A7A7A }) })));
     }
-    let step = |ui: &mut egui::Ui, x: f32, what: &str| ui.interact(Rect::from_center_size(Pos2::new(nav + x, mid), Vec2::new(12.0, PROP())), id.with(what), Sense::click()).clicked();
-    for (x, what, to) in [(6.0, "back", before), (52.0, "on", after)] {
-        if !few && step(ui, x, what) {
+    for (side, what, tip, to) in [(-1.0, "back", "Go to Previous Keyframe", before), (1.0, "on", "Go to Next Keyframe", after)].into_iter().filter(|_| animated && !few) {
+        let at = Rect::from_center_size(middle + Vec2::new(side * 13.0, 0.0), Vec2::new(12.0, PROP()));
+        if ui.interact(at, id.with(what), Sense::click()).on_hover_text(tip).clicked() {
             if let Some(k) = to {
                 s.playing = None;
                 s.scene.frame = l.start + k;
@@ -3196,28 +3243,33 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
     // A key is put only within the layer's own time; held and drawn down the
     // rows, every one passed goes the same way.
     // (On a phone all of the row's end touches it, but for the numbers, which are over this.)
-    let keyed = if few { Rect::from_min_max(Pos2::new(cols.edge() - KEY_HERE, top), Pos2::new(cols.edge(), top + PROP())) } else { Rect::from_center_size(Pos2::new(nav + 31.0, mid), Vec2::new(12.0, PROP())) };
-    let keyed = ui.interact(keyed, id.with("key"), Sense::click());
-    if taken(ui, &keyed) && t >= 0.0 && t < l.duration {
-        let rows = rows_of(s);
-        s.history.checkpoint(&s.scene);
-        sweep_row(s, row, false, !here);
-        s.keys.clear();
+    let keyed = if few { Rect::from_min_max(Pos2::new(cols.edge() - KEY_HERE, top), Pos2::new(cols.edge(), top + PROP())) } else { Rect::from_center_size(middle, Vec2::new(14.0, PROP())) };
+    if gone_through {
+        let mut keyed = ui.interact(keyed, id.with("key"), Sense::click());
         if !few {
-            s.timeline.drag = Some(Drag::PropSweep { watch: false, on: !here, rows });
+            keyed = keyed.on_hover_text(if here { "Remove the keyframe here" } else { "Add a keyframe here" });
+        }
+        if taken(ui, &keyed) && t >= 0.0 && t < l.duration {
+            let rows = rows_of(s);
+            s.history.checkpoint(&s.scene);
+            sweep_row(s, row, false, !here);
+            s.keys.clear();
+            if !few {
+                s.timeline.drag = Some(Drag::PropSweep { watch: false, on: !here, rows });
+            }
         }
     }
-    // The values, scrubbed or typed; names further right start them further.
-    let mut x = left + if few { name_left } else if name_left >= 114.0 { 248.0 } else { VALUES };
+    // The values, scrubbed or typed.
+    let mut x = if few { left + name_left } else { cols.values() };
     // Their line: on a phone the lower one.
-    let line = if few { Rect::from_min_max(Pos2::new(x, top + NAME), Pos2::new(cols.edge() - 1.0, top + PROP() - 1.0)) } else { Rect::from_min_max(Pos2::new(x, top + 2.0), Pos2::new(cols.edge(), top + PROP() - 2.0)) };
+    let line = if few { Rect::from_min_max(Pos2::new(x, top + NAME), Pos2::new(cols.edge() - 1.0, top + PROP() - 1.0)) } else { Rect::from_min_max(Pos2::new(x, top + 1.0), Pos2::new(cols.edge(), top + PROP() - 1.0)) };
     let mid = if few { line.center().y - 1.0 } else { mid };
     let painter = &if few { painter.with_clip_rect(painter.clip_rect().intersect(line)) } else { painter.clone() };
     if outline {
-        painter.text(Pos2::new(x + 1.0, mid), Align2::LEFT_CENTER, "Shape...", FontId::proportional(11.0), theme::hex(0x2D8CFF));
+        painter.text(Pos2::new(x, mid), Align2::LEFT_CENTER, "Shape...", FontId::proportional(11.0), theme::hex(0x2D8CFF));
         return;
     }
-    // Scale, and an extra Transform's Scale: their lock.
+    // Scale, and an extra Transform's Scale: what holds theirs together.
     let extra_of = |p: usize| l.extra_curve_ids.get(p.wrapping_sub(wavy_core::project::PROPERTY_COUNT)).map(Wtf8::to_string);
     let at_transform = axes
         .first()
@@ -3232,8 +3284,8 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
         if few && locked && values.iter().all(|v| (v - values[0]).abs() < 5e-4) {
             values.truncate(1);
         }
-        let c = Pos2::new(x + 8.0, mid);
-        params::transform::padlock(painter, c, locked, true);
+        let c = Pos2::new(params::transform::link_at(x), mid);
+        params::transform::link(painter, c, locked, true);
         if ui.interact(Rect::from_center_size(c, Vec2::splat(15.0)), id.with("scale lock"), Sense::click()).on_hover_text(if locked { "Unlock Dimensions" } else { "Lock Dimensions" }).clicked() {
             let first = axes.first().copied().unwrap_or(slot::SCALE_X);
             s.change(|scene| {
@@ -3263,7 +3315,7 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
             });
             s.status = format!("Lock Dimensions: {}", if locked { "off" } else { "on" });
         }
-        x += params::transform::LOCK;
+        x += params::transform::LINK();
     }
     // A colour's channels are its swatch.
     if axes.first().and_then(|&p| wavy_core::project::parts::of(&l, p)).is_some_and(|parts| parts.colour()) && values.len() == 4 {
@@ -3279,145 +3331,114 @@ fn property_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, col
             None => Manner::of(&l, property(n), row),
         })
         .collect();
-    // On a phone several of them are written as small as it takes to see every one, and their
-    // unit once. The one that is typed into has the line to itself.
-    let several = few && values.len() > 1;
-    let typed = (0..values.len()).find(|&n| several && ["value", "angle"].iter().any(|kind| params::number_typing(ui, id.with((*kind, n)))));
-    let least = if several { 24.0 } else { 28.0 };
-    let size = if several && typed.is_none() {
-        const LEAST: f32 = 0.56;
-        let wide = |(n, (&v, m)): (usize, (&f64, &Manner))| {
-            let (places, unit) = m.places(property(n));
-            if m.turning {
-                let spec = params::Num::new(-1e9, 1e9).angle().short();
-                (params::number_width(ui, v, &spec) + 4.0).max(20.0) + if n > 0 { params::transform::APART } else { 0.0 }
+    // Each as it is shown, with how many places and its unit -- once, after the last of those
+    // that share it, but for degrees.
+    let shown: Vec<f64> = values.iter().zip(&manners).map(|(&v, m)| v * m.share()).collect();
+    let mut looks: Vec<(usize, String)> = (0..values.len()).map(|n| manners[n].places(property(n), shown[n])).collect();
+    for n in 1..looks.len() {
+        if looks[n - 1].1 == looks[n].1 && !manners[n].turned {
+            looks[n - 1].1.clear();
+        }
+    }
+    // The panels' own numbers.
+    let numbers: Vec<params::Num> = (0..values.len())
+        .map(|n| {
+            let (p, manner) = (property(n), &manners[n]);
+            let spec = if manner.turning {
+                let spec = params::Num::new(-1e9, 1e9).angle();
+                if few && values.len() > 1 {
+                    spec.short()
+                } else {
+                    spec
+                }
             } else {
-                let spec = params::Num::new(-1e9, 1e9).shown(places).suffix(if n + 1 < values.len() { "" } else { &unit });
-                (params::number_width(ui, if m.percent { v * 100.0 } else { v }, &spec) + 4.0).max(least) + if n > 0 { params::transform::TIMES } else { 0.0 }
+                // A pixel a unit (a percent for percent values), finer for a mask's feather and
+                // expansion and for loudness; a tenth of it with Shift.
+                let speed = match &manner.own_way {
+                    Some(w) => w.step,
+                    None if manner.pixels => 0.25,
+                    None if p == slot::AUDIO_LEVELS => 0.1,
+                    None => 1.0,
+                };
+                let all = if p == slot::AUDIO_LEVELS { (-96.0, 24.0) } else { (-1e9, 1e9) };
+                let (low, high) = manner.own_way.as_ref().and_then(|w| w.range).filter(|(low, high)| low <= high).map_or(all, |(low, high)| (low * manner.share(), high * manner.share()));
+                let (places, unit) = &looks[n];
+                let mut spec = params::Num::new(low, high).step(speed).decimals((*places).max(6)).shown(*places).suffix(unit);
+                if p == slot::AUDIO_LEVELS {
+                    spec = spec.prefix(if shown[n] >= 0.005 { "+" } else { "" });
+                    spec.special = "-\u{221e} dB";
+                }
+                spec
+            };
+            let spec = spec.tip("").sideways();
+            if l.at(p).is_some_and(|c| c.has_expression()) {
+                spec.ink(rows::EXPRESSION)
+            } else {
+                spec
             }
-        };
-        ((line.right() - x) / values.iter().zip(&manners).enumerate().map(wide).sum::<f32>().max(1.0)).clamp(LEAST, 1.0)
+        })
+        .collect();
+    // On a phone several of them are written as small as it takes to see every one, and the
+    // one that is typed into has the line to itself.
+    let salt_of = |n: usize| id.with((if manners[n].turning { "angle" } else { "value" }, n));
+    let typed = (0..values.len()).find(|&n| params::number_typing(ui, salt_of(n)));
+    let several = few && values.len() > 1;
+    let alone = typed.filter(|_| several);
+    // As wide as it is written, and on a phone no narrower than a finger finds.
+    let least = |n: usize| if manners[n].turning { 20.0 } else if several { 24.0 } else { 28.0 };
+    let wide = |n: usize| {
+        let written = params::number_width(ui, shown[n], &numbers[n]);
+        if few {
+            (written + 4.0).max(least(n))
+        } else {
+            written
+        }
+    };
+    // What is before it: a comma, or for angles, that carry an "x" of their own, a gap.
+    let gap = |n: usize| match n {
+        0 => 0.0,
+        _ if manners[n].turning => params::transform::APART,
+        _ => params::transform::COMMA(),
+    };
+    let widths: Vec<f32> = (0..values.len()).map(wide).collect();
+    let size = if several && alone.is_none() {
+        const LEAST: f32 = 0.56;
+        ((line.right() - x) / (0..values.len()).map(|n| gap(n) + widths[n]).sum::<f32>().max(1.0)).clamp(LEAST, 1.0)
     } else {
         1.0
     };
-    for (n, &value) in values.iter().enumerate() {
-        let p = property(n);
-        let manner = &manners[n];
-        let Manner { turning, percent, pixels, ref own_way } = *manner;
-        if typed.is_some_and(|typed| typed != n) {
-            continue;
+    // Where each begins, commas between them.
+    let mut starts = vec![x; values.len()];
+    for n in (0..values.len()).filter(|_| alone.is_none()) {
+        if n > 0 && !manners[n].turning {
+            params::transform::comma(painter, x + if few { params::number_width(ui, shown[n - 1], &numbers[n - 1].size(size)) - widths[n - 1] * size } else { 0.0 }, mid, size, true);
         }
-        if n > 0 && typed.is_none() {
-            if turning {
-                // Angles carry an "x" of their own: they stand apart.
-                x += params::transform::APART * size;
-            } else {
-                params::transform::times(painter, Pos2::new(x + 4.0 * size, mid), size, true);
-                x += params::transform::TIMES * size;
-            }
-        }
-        let expression = l.at(p).is_some_and(|c| c.has_expression());
-        if turning {
-            // (A plain number stands in the middle of its room, 2 px in.)
-            let at = Rect::from_min_size(Pos2::new(x + theme::pick(2.0, 0.0), line.top()), Vec2::new(0.0, line.height()));
-            let spec = params::Num::new(-1e9, 1e9).angle().tip("").size(size);
-            let spec = if several { spec.short() } else { spec };
-            let spec = if expression { spec.ink(rows::EXPRESSION) } else { spec };
-            x += angle_value(ui, s, row, (n, value, own), at, painter.clip_rect(), id.with(("angle", n)), &spec);
-            continue;
-        }
-        let mut shown = if percent { value * 100.0 } else { value };
-        let (way, range) = (own_way.clone(), own_way.as_ref().and_then(|w| w.range));
-        let written = move |v: f64| {
-            if let Some(w) = &way {
-                format!("{}{}", params::written(v, w.decimals), w.unit)
-            } else if p == slot::TIME_REMAP {
-                format!("{} s", params::written(v, 3))
-            } else if p == slot::AUDIO_LEVELS {
-                audio_levels_text(v)
-            } else if percent {
-                format!("{} %", params::written(v, 1))
-            } else if pixels {
-                format!("{} px", params::written(v, 2))
-            } else {
-                params::written(v, 1)
-            }
+        x += gap(n) * size;
+        starts[n] = x;
+        x += widths[n] * size;
+    }
+    // The one typed into last: on a computer its field lies over what follows, and nothing moves.
+    let mut order: Vec<usize> = (0..values.len()).filter(|&n| alone.is_none_or(|alone| alone == n)).collect();
+    order.sort_by_key(|&n| typed == Some(n));
+    for n in order {
+        let spec = numbers[n].size(size);
+        let typed = typed == Some(n);
+        let width = match typed {
+            false => widths[n] * size,
+            true if few && !manners[n].turning => widths[n] * size + 24.0,
+            true if few => widths[n] * size + 32.0,
+            true if manners[n].turning => widths[n] + 36.0,
+            true => widths[n].max(40.0) + 16.0,
         };
-        let text = written(shown);
-        let ink = theme::hex(if expression { rows::EXPRESSION } else { 0x2D8CFF });
-        let width = (painter.layout_no_wrap(text, FontId::proportional(11.0), ink).size().x + 4.0).max(20.0);
-        let at = Rect::from_min_size(Pos2::new(x, line.top()), Vec2::new(width, line.height()));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(("value", i, name, salt, n)));
+        let at = Rect::from_min_size(Pos2::new(starts[n], line.top()), Vec2::new(width, line.height()));
+        if typed && !few && !theme::classic() {
+            painter.rect(at.expand2(Vec2::new(3.0, 0.0)), 3.0, theme::hex(0x181818), Stroke::new(1.0, theme::hex(0x2D8CFF)), StrokeKind::Inside);
+        }
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(salt_of(n)));
         child.set_clip_rect(painter.clip_rect());
-        let style = child.style_mut();
-        for w in [&mut style.visuals.widgets.inactive, &mut style.visuals.widgets.noninteractive] {
-            w.weak_bg_fill = Color32::TRANSPARENT;
-            w.bg_fill = Color32::TRANSPARENT;
-            w.bg_stroke = Stroke::NONE;
-            w.fg_stroke.color = ink;
-        }
-        style.visuals.widgets.hovered.fg_stroke.color = ink;
-        style.spacing.button_padding = Vec2::new(1.0, 0.0);
-        style.spacing.interact_size = at.size();
-        style.override_font_id = Some(FontId::proportional(11.0));
-        // A pixel a unit (a percent for percent values), finer for a mask's
-        // feather and expansion and for loudness; egui slows it with Shift.
-        let speed = if let Some(w) = own_way {
-            w.step
-        } else if pixels {
-            0.25
-        } else if p == slot::AUDIO_LEVELS {
-            0.1
-        } else {
-            1.0
-        };
-        if few {
-            // The panels' own number: a finger changes it from side to side, and pushes the
-            // rows up and down.
-            let (places, unit) = manner.places(p);
-            let unit = if n + 1 < values.len() { "" } else { &unit };
-            let all = if p == slot::AUDIO_LEVELS { (-96.0, 24.0) } else { (-1e9, 1e9) };
-            let share = if percent { 100.0 } else { 1.0 };
-            let (low, high) = range.filter(|(low, high)| low <= high).map_or(all, |(low, high)| (low * share, high * share));
-            let mut spec = params::Num::new(low, high).step(speed).decimals(places.max(3)).shown(places).suffix(unit).tip("").size(size);
-            if p == slot::AUDIO_LEVELS {
-                spec.special = "-\u{221e} dB";
-            }
-            let spec = if expression { spec.ink(rows::EXPRESSION) } else { spec };
-            let salt = id.with(("value", n));
-            let typed = params::number_typing(ui, salt);
-            let width = (params::number_width(ui, shown, &spec) + 4.0 * size).max(least * size) + if typed { 24.0 } else { 0.0 };
-            let at = Rect::from_min_size(Pos2::new(x, line.top()), Vec2::new(width, line.height()));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(salt));
-            child.set_clip_rect(painter.clip_rect());
-            let mut v = shown;
-            let edit = params::number_at(&mut child, at, salt, &mut v, &spec);
-            params::apply(s, edit, |s| set_row_value(s, row, own, n, (value, v / share), t, !typed));
-            x += width;
-            continue;
-        }
-        // What it held before it was typed in, that "+=10" goes from.
-        let before_id = id.with(("before", n));
-        let before = child.data(|d| d.get_temp::<f64>(before_id)).unwrap_or(shown);
-        let held = shown;
-        let drag = egui::DragValue::new(&mut shown)
-            .speed(speed)
-            .custom_formatter(move |v, _| written(v))
-            .custom_parser(move |text| params::typed_over(text, before));
-        let field = child.add_sized(at.size(), drag);
-        if !field.has_focus() {
-            child.data_mut(|d| d.remove::<f64>(before_id));
-        } else if child.data(|d| d.get_temp::<f64>(before_id)).is_none() {
-            child.data_mut(|d| d.insert_temp(before_id, held));
-        }
-        s.continuous(&field);
-        if field.changed() {
-            let v = if percent { shown / 100.0 } else { shown };
-            let v = range.filter(|(low, high)| low <= high).map_or(v, |(low, high)| v.clamp(low, high));
-            set_row_value(s, row, own, n, (value, v), t, field.dragged());
-            s.mark();
-        }
-        x += width;
+        let mut v = shown[n];
+        let edit = params::number_at(&mut child, at, salt_of(n), &mut v, &spec);
+        params::apply(s, edit, |s| set_row_value(s, row, own, n, (values[n], v / manners[n].share()), t, !typed));
     }
     pick_whip(ui, s, painter, cols, row, Pos2::new(cols.switch(Switch::Tuck), mid), id, &l);
 }
@@ -3482,7 +3503,11 @@ fn set_row_value(s: &mut State, row: &PropertyRow, own: f64, n: usize, (was, to)
 struct Manner {
     /// An angle that turns.
     turning: bool,
+    /// One of an Orientation, that is once around.
+    turned: bool,
     percent: bool,
+    /// A percentage that is written without places when it is whole: an opacity.
+    opacity: bool,
     pixels: bool,
     /// An effect's setting, as Effect Setting writes it.
     own_way: Option<crate::effects::Written>,
@@ -3494,40 +3519,41 @@ impl Manner {
         let extra = l.extra_curve_ids.get(p.wrapping_sub(wavy_core::project::PROPERTY_COUNT)).map(Wtf8::to_string).unwrap_or_default();
         Manner {
             turning: crate::timelinerows::angle(l, p),
+            turned: orientation::is_angle(l, p),
             percent: percent(l, p) || matches!(row.keys, Keys::MaskSetting(_, "opacity")),
+            opacity: p == slot::OPACITY || matches!(row.keys, Keys::MaskSetting(_, "opacity")),
             pixels: extra.ends_with("/feather") || extra.ends_with("/expansion") || matches!(row.keys, Keys::MaskSetting(_, what) if what != "opacity"),
             own_way: crate::timelinerows::written_as(l, p),
         }
     }
 
-    /// The places and the unit of it, property `p`, where it is the panels' own number.
-    fn places(&self, p: usize) -> (usize, String) {
+    /// How much of what is written one of the value is.
+    fn share(&self) -> f64 {
+        if self.percent {
+            100.0
+        } else {
+            1.0
+        }
+    }
+
+    /// How many places `v`, of property `p`, is written to, and its unit.
+    fn places(&self, p: usize, v: f64) -> (usize, String) {
         match &self.own_way {
-            Some(w) => (w.decimals, w.unit.to_string()),
+            Some(w) => (w.decimals, params::unit(&w.unit).to_string()),
             None if p == slot::TIME_REMAP => (3, " s".into()),
             None if p == slot::AUDIO_LEVELS => (2, " dB".into()),
-            None if self.percent => (1, " %".into()),
+            None if self.opacity && whole(v) => (0, "%".into()),
+            None if self.percent => (1, "%".into()),
             None if self.pixels => (2, " px".into()),
+            None if self.turned => (1, "\u{b0}".into()),
             None => (1, String::new()),
         }
     }
 }
 
-/// An angle of a property row, "0x+0,0°" from `at` on, its turns and degrees
-/// dragged and typed as the panels' are; how wide it was.
-#[allow(clippy::too_many_arguments)]
-fn angle_value(ui: &mut egui::Ui, s: &mut State, row: &PropertyRow, (n, value, own): (usize, f64, f64), at: Rect, clip: Rect, salt: egui::Id, spec: &params::Num) -> f32 {
-    // Typed into, its field takes a little more.
-    let typed = params::number_typing(ui, salt);
-    let width = (params::number_width(ui, value, spec) + 4.0 * spec.size).max(20.0 * spec.size) + if typed { 32.0 } else { 0.0 };
-    let at = Rect::from_min_size(at.min, Vec2::new(width, at.height()));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).id_salt(salt));
-    child.set_clip_rect(clip);
-    let mut v = value;
-    let edit = params::number_at(&mut child, at, salt, &mut v, spec);
-    let t = s.scene.frame - s.scene.layers[row.layer].start;
-    params::apply(s, edit, |s| set_row_value(s, row, own, n, (value, v), t, !typed));
-    width
+/// Whether `v` is a whole number, as far as it is written.
+fn whole(v: f64) -> bool {
+    (v - v.round()).abs() < 0.05
 }
 
 /// A property set, the axes its scale lock holds kept in proportion --
@@ -3557,7 +3583,7 @@ fn same_property(scene: &Scene, li: usize, p: usize, other: usize) -> Option<usi
         return to.find_extra(from.extra_curve_ids.get(p - wavy_core::project::PROPERTY_COUNT)?);
     }
     let group = crate::timelinerows::group_of(p);
-    let transform = p == slot::OPACITY || [slot::POSITION_X, slot::SCALE_X, slot::ROTATION, slot::ANCHOR_X].contains(&group);
+    let transform = p == slot::OPACITY || [slot::POSITION_X, slot::SCALE_X, slot::ORIENTATION_X, slot::ROTATION, slot::ANCHOR_X].contains(&group);
     (transform || from.kind == to.kind).then_some(p)
 }
 
@@ -3587,7 +3613,7 @@ fn sweep_row(s: &mut State, row: &PropertyRow, watch: bool, on: bool) -> bool {
         return false;
     }
     // Its own values: what an expression gives is not baked into the keys.
-    let values: Vec<f64> = axes.iter().map(|&p| l.at(p).map_or(0.0, |c| c.keyed_at(t))).collect();
+    let values: Vec<f64> = axes.iter().map(|&p| l.keyed_at(p, t)).collect();
     let values = if axes.is_empty() { unmade(s, row, own).into_iter().map(|f| f.0).collect() } else { values };
     if watch && !on {
         for &p in &axes {
@@ -3811,9 +3837,9 @@ fn transform_reset(ui: &mut egui::Ui, s: &mut State, painter: &egui::Painter, le
     if !theme::classic() && !small::now() {
         return;
     }
-    let at = Rect::from_min_size(Pos2::new(left, top + 2.0), Vec2::new(34.0, ROW() - 4.0));
+    let at = Rect::from_min_size(Pos2::new(left, top + 1.0), Vec2::new(34.0, HEAD() - 2.0));
     let r = ui.interact(at, ui.scope_id().with(("transform reset", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    painter.text(Pos2::new(at.left() + 2.0, at.center().y), Align2::LEFT_CENTER, "Reset", FontId::proportional(11.0), theme::two(0x4CA3FF, if r.hovered() { 0xF0C267 } else { 0xE2AD49 }));
+    painter.text(at.left_center() + Vec2::new(small::pick(2.0, 0.0), 0.0), Align2::LEFT_CENTER, "Reset", FontId::proportional(11.0), theme::two(0x4CA3FF, if r.hovered() { 0xF0C267 } else { 0xE2AD49 }));
     if r.on_hover_text("Reset the Transform to a new layer's (a key at the playhead where it is animated)").clicked() {
         ask_reset_transform(s, i);
     }
@@ -3839,7 +3865,7 @@ fn reset_transform(s: &mut State, i: usize) {
     s.change(|scene| {
         // A locked scale starts over from as wide as high.
         Arc::make_mut(&mut scene.layers[i]).scale_ratio = 1.0;
-        for p in [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z, slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z, slot::ROTATION, slot::ROTATION_X, slot::ROTATION_Y, slot::OPACITY, slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z] {
+        for p in PLACING.into_iter().chain([slot::OPACITY]) {
             edit::set_property(scene, i, p, t, if p == slot::POSITION_Z { back } else { new.p[p].base });
         }
     });
@@ -4207,7 +4233,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut State) {
                 // What else is on it: its eye, on a phone where a property's key is, and what
                 // is done with all of it.
                 let end = if *section == 4 { 85.0 } else { 42.0 };
-                let places = Places { eye: if few { cols.edge() - KEY_HERE / 2.0 } else { cols.left + 8.0 }, under: cols.under(), values: if few { time.right() - end } else { cols.left + UNDER + VALUES } };
+                let places = Places { eye: if few { cols.edge() - KEY_HERE / 2.0 } else { cols.left + 8.0 }, under: cols.under(), values: if few { time.right() - end } else { cols.values() } };
                 let across = if far { painter.with_clip_rect(rows_rect) } else { row_painter.clone() };
                 if *section == 1 && !matches!(s.scene.layers[i].kind.as_bytes(), b"camera" | b"light") {
                     transform_reset(&mut area, s, &across, places.values, i, top);
@@ -4220,7 +4246,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut State) {
                 }
                 if *section == 13 {
                     if let Ok(m) = key.to_string().parse() {
-                        mask_heading(&mut area, s, &row_painter, cols.under(), i, m, top, far.then_some((&across, time.right() - 12.5)));
+                        mask_heading(&mut area, s, &row_painter, cols, i, m, top, far.then_some((&across, time.right() - 12.5)));
                     }
                 }
             }
@@ -4236,7 +4262,7 @@ pub fn show(ui: &mut egui::Ui, s: &mut State) {
             }
             Row::Expression(e) => {
                 guides(&row_painter, cols.under(), top, h, e.guides);
-                if let Some(from) = crate::exprfield::cells(&mut area, s, &row_painter, (cols.under(), few.then_some((cols.left + cols.mark(), cols.mark()))), e, top) {
+                if let Some(from) = crate::exprfield::cells(&mut area, s, &row_painter, (cols.under(), cols.values(), few.then_some((cols.left + cols.mark(), cols.mark()))), e, top) {
                     let row = PropertyRow { layer: e.layer, name: e.name.clone(), axes: e.axes.clone(), name_left: e.name_left, guides: e.guides, keys: Keys::Numbers };
                     s.timeline.drag = Some(Drag::Link { row, from, into: Some(e.clone()) });
                 }
@@ -5520,9 +5546,14 @@ fn graph_menu(ui: &mut egui::Ui, s: &mut State) {
         if ui.button("Add Keyframe at Playhead").clicked() {
             let t = s.scene.frame - s.scene.layers[li].start;
             s.change(|scene| {
-                let value = scene.layers[li].at(p).map_or(0.0, |c| c.keyed_at(t));
-                if let Some(c) = Arc::make_mut(&mut scene.layers[li]).at_mut(p) {
-                    c.keys.edit(|list| wavy_core::keys::set(list, t, value));
+                let l = &scene.layers[li];
+                let curves = if orientation::is_angle(l, p) { l.dimensions_with(p) } else { vec![p] };
+                let values: Vec<(usize, f64)> = curves.into_iter().map(|q| (q, orientation::written(l, q, t, l.keyed_at(q, t)))).collect();
+                let l = Arc::make_mut(&mut scene.layers[li]);
+                for (q, value) in values {
+                    if let Some(c) = l.at_mut(q) {
+                        c.keys.edit(|list| wavy_core::keys::set(list, t, value));
+                    }
                 }
             });
         }
@@ -6571,6 +6602,210 @@ mod tests {
         assert!(w.s.picked.is_empty() && w.s.chosen.is_none());
     }
 
+    /// As After Effects has them: whatever a property belongs to, its value begins in the one
+    /// column, a heading's Reset and Add too, and no name runs into it. The first Transform is
+    /// in its order, each rotation of a layer in depth for itself.
+    #[test]
+    fn all_values_begin_in_one_column() {
+        let _look = theme::wear(theme::Look::Classic);
+        let mut w = Window::new();
+        w.s.change(|scene| {
+            let l = Arc::make_mut(&mut scene.layers[0]);
+            crate::effects::apply_to(l, "Drop Shadow");
+            (l.expanded, l.transform_expanded, l.contents_expanded, l.path_expanded, l.extrude_expanded, l.masks_expanded, l.effects_expanded, l.three_d) = (true, true, true, true, true, true, true, true);
+            l.masks.push(Json::Object(Default::default()));
+            let at = l.add_extra(&Wtf8::from("Drop Shadow/distance"), 5.0);
+            l.at_mut(at).expect("made").keys.edit(|list| wavy_core::keys::set(list, 0.0, 5.0));
+        });
+        let words = w.shown(Vec::new(), 900.0);
+        let rows = rows_of(&w.s);
+        let (tops, _) = tops_of(&rows);
+        let zero = w.full.top() + title_high(&w.s) + RULER();
+        let values = w.full.left() + Cols::new(0.0, 546.0, Widths::default()).values();
+        let mut seen = std::collections::BTreeSet::new();
+        for (row, top) in rows.iter().zip(tops) {
+            let line = zero + top..=zero + top + height(row);
+            let mut there: Vec<&(String, Rect)> = words.iter().filter(|(_, at)| line.contains(&at.center().y) && at.right() < w.full.left() + 500.0).collect();
+            there.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+            let (name, first) = match row {
+                Row::Property(p) => {
+                    seen.insert(p.guides);
+                    // (Scale's comes after what holds its numbers together.)
+                    (p.name.as_str(), if p.name == "Scale" { params::transform::LINK() } else { 0.0 })
+                }
+                Row::Group(_, 1, _) => ("Transform", 0.0),
+                Row::Group(_, 19, _) => ("Drop Shadow", 0.0),
+                _ => continue,
+            };
+            assert!(there.len() > 1 && there[0].0 == name && there[0].1.right() < values - 3.0, "{name}: {there:?}");
+            assert!((there[1].1.left() - values - first).abs() < 1.6, "{name}: {:?} should begin at {values}", there[1]);
+            if name == "Anchor Point" {
+                // (There, 3.4 times as far from where the names begin as this one is wide.)
+                let far = (values - there[0].1.left()) / there[0].1.width();
+                assert!((3.2..3.7).contains(&far), "as far from the names as After Effects has them, not {far}");
+            }
+        }
+        assert!(seen.len() > 1, "rows at more than one level: {seen:?}");
+        let order: Vec<&str> = rows.iter().filter_map(|r| if let Row::Property(p) = r { Some(p.name.as_str()) } else { None }).take(8).collect();
+        assert_eq!(order, ["Anchor Point", "Position", "Scale", "Orientation", "X Rotation", "Y Rotation", "Z Rotation", "Opacity"]);
+    }
+
+    /// The values stand under the layers' modes and go along when the columns are dragged, never
+    /// so near that the names have no room, nor so far that a line of them has none.
+    #[test]
+    fn the_values_stand_under_the_modes() {
+        let at = |shown: f32, widths: Widths| Cols::new(10.0, shown, widths);
+        let usual = at(546.0, Widths::default());
+        assert_eq!(usual.values(), usual.blend() + MODE_IN);
+        assert_eq!(at(700.0, Widths::default()).values() - usual.values(), 154.0);
+        for narrow in [240.0, 430.0, 460.0] {
+            assert_eq!(at(narrow, Widths::default()).values(), 10.0 + UNDER + NEAREST, "{narrow}");
+        }
+        let (mut widths, mut w) = (Widths::default(), 546.0);
+        widths.drag(Rule::Link, 300.0, &mut w, 1200.0);
+        assert_eq!(at(w, widths).values(), usual.values(), "the names' own column alone");
+        for rule in [Rule::Matte, Rule::Blend] {
+            widths.drag(rule, 900.0, &mut w, 1200.0);
+        }
+        let last = at(w, widths);
+        assert!(last.blend() > last.values());
+        assert_eq!(last.values(), last.edge() - VALUES_TAKE);
+    }
+
+    /// An Orientation as After Effects writes it, each angle with a degree sign of its own; one
+    /// keyframe icon for the three; an angle pulled past the whole way round begins again; and
+    /// Reset lays it back.
+    #[test]
+    fn an_orientation_is_written_keyed_and_pulled_as_one() {
+        let _look = theme::wear(theme::Look::Classic);
+        let mut w = Window::new();
+        w.s.change(|scene| {
+            let l = Arc::make_mut(&mut scene.layers[0]);
+            (l.expanded, l.transform_expanded, l.three_d) = (true, true, true);
+        });
+        w.s.scene.frame = 10.0;
+        let mark = params::decimal_mark();
+        let row = |w: &Window| {
+            let rows = rows_of(&w.s);
+            let r = rows.iter().position(|r| matches!(r, Row::Property(row) if row.axes.contains(&slot::ORIENTATION_X))).expect("its row");
+            w.full.top() + title_high(&w.s) + RULER() + tops_of(&rows).0[r] + PROP() / 2.0
+        };
+        let line = |w: &mut Window| {
+            let y = row(w);
+            let mut there: Vec<(String, Rect)> = w.shown(Vec::new(), 900.0).into_iter().filter(|(_, at)| (y - 5.0..y + 8.0).contains(&at.center().y) && at.right() < w.full.left() + 500.0).collect();
+            there.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+            there
+        };
+        let text = |w: &mut Window| line(w).into_iter().map(|(word, _)| word).collect::<String>().replace(if mark == ',' { ';' } else { ',' }, "|").replace(mark, ".");
+        assert_eq!(text(&mut w), "Orientation0.0\u{b0}|0.0\u{b0}|0.0\u{b0}");
+        let ink = |w: &mut Window| line(w).iter().find(|(word, _)| word.starts_with("0")).map(|(_, at)| at.center()).expect("its first number");
+
+        // The icon keys the three.
+        let keys = |w: &Window| orientation::SLOTS.map(|p| w.s.scene.layers[0].p[p].keys.keys().iter().map(|k| (k.frame as i64, k.value.round() as i64)).collect::<Vec<_>>());
+        let icon = Pos2::new(w.full.left() + UNDER + 116.0 - 11.0, row(&w));
+        w.time += 1.0;
+        w.drag(icon, &[]);
+        assert_eq!(keys(&w), [[(10, 0)], [(10, 0)], [(10, 0)]]);
+        // Pulled down from nought: from the whole way round.
+        w.s.scene.frame = 40.0;
+        w.time += 1.0;
+        let from = ink(&mut w);
+        w.drag(from, &[from - Vec2::new(10.0, 0.0), from - Vec2::new(20.0, 0.0)]);
+        let now = w.s.scene.layers[0].keyed_at(slot::ORIENTATION_X, 40.0);
+        assert!((330.0..360.0).contains(&now), "{now}");
+        let held = keys(&w);
+        assert!(held[0].len() == 2 && held[0][1].1 < 0 && held[0][1].1 > -31, "its keys go on from one another: {held:?}");
+        assert_eq!(held[1..], [[(10, 0), (40, 0)], [(10, 0), (40, 0)]]);
+        assert!(text(&mut w).starts_with(&format!("Orientation{:.1}\u{b0}|0.0", now)), "{}", text(&mut w));
+        // What a key says of itself is that angle too.
+        let tip = key_tip(&w.s, 0, slot::ORIENTATION_X, 1).expect("its key").replace(mark, ".");
+        assert!(tip.contains(&format!("{now:.1}\u{b0}")), "{tip}");
+
+        w.s.change(|scene| edit::set_property(scene, 0, slot::ROTATION_Y, 0.0, 20.0));
+        reset_transform(&mut w.s, 0);
+        let l = &w.s.scene.layers[0];
+        assert!(orientation::SLOTS.iter().chain(&[slot::ROTATION_Y]).all(|&p| l.keyed_at(p, 40.0) == 0.0), "{:?}", keys(&w));
+    }
+
+    /// The keys of a property are gone through under its layer's switches, where there are
+    /// some: nothing is there before the first, which the keyframe icon puts.
+    #[test]
+    fn keys_are_gone_through_only_where_there_are_some() {
+        let mut w = Window::new();
+        w.s.change(|scene| {
+            let l = Arc::make_mut(&mut scene.layers[0]);
+            (l.expanded, l.transform_expanded, l.three_d) = (true, true, true);
+        });
+        w.s.scene.frame = 10.0;
+        w.frame(Vec::new());
+        let click = |w: &mut Window, p: usize, x: f32| {
+            w.time += 1.0;
+            let rows = rows_of(&w.s);
+            let r = rows.iter().position(|r| matches!(r, Row::Property(row) if row.axes.contains(&p))).expect("its row");
+            let at = Pos2::new(w.full.left() + x, w.full.top() + title_high(&w.s) + RULER() + tops_of(&rows).0[r] + PROP() / 2.0);
+            w.drag(at, &[]);
+        };
+        let keys = |w: &Window| [slot::ROTATION_X, slot::ROTATION_Y, slot::ROTATION].map(|p| w.s.scene.layers[0].p[p].keys.keys().iter().map(|k| k.frame as i64).collect::<Vec<_>>());
+        let steps = w.s.history.steps().0;
+        for x in [KEYS, KEYS - 13.0, KEYS + 13.0] {
+            click(&mut w, slot::ROTATION_Y, x);
+        }
+        assert_eq!((keys(&w), w.s.history.steps().0), ([vec![], vec![], vec![]], steps), "nothing there yet");
+        // The icon keys this rotation alone, and then there is.
+        click(&mut w, slot::ROTATION_Y, UNDER + 116.0 - 11.0);
+        assert_eq!(keys(&w), [vec![], vec![10], vec![]]);
+        w.s.scene.frame = 40.0;
+        click(&mut w, slot::ROTATION_Y, KEYS);
+        assert_eq!(keys(&w), [vec![], vec![10, 40], vec![]]);
+        click(&mut w, slot::ROTATION_Y, KEYS - 13.0);
+        assert_eq!(w.s.scene.frame, 10.0);
+        click(&mut w, slot::ROTATION_Y, KEYS + 13.0);
+        assert_eq!(w.s.scene.frame, 40.0);
+        click(&mut w, slot::ROTATION_Y, KEYS);
+        assert_eq!(keys(&w), [vec![], vec![10], vec![]]);
+        click(&mut w, slot::ROTATION, KEYS);
+        assert_eq!(keys(&w), [vec![], vec![10], vec![]], "the others have none to go through");
+    }
+
+    /// A value is typed where it stands, with nothing beside it moved; Tab goes on to the next.
+    #[test]
+    fn a_value_is_typed_in_its_place_and_tab_goes_on() {
+        let _look = theme::wear(theme::Look::Classic);
+        let mut w = Window::new();
+        w.s.change(|scene| {
+            let l = Arc::make_mut(&mut scene.layers[0]);
+            (l.expanded, l.transform_expanded) = (true, true);
+            for (p, v) in [(slot::POSITION_X, 960.0), (slot::POSITION_Y, 540.0), (slot::SCALE_X, 1.0), (slot::SCALE_Y, 1.0), (slot::OPACITY, 0.565)] {
+                l.p[p].base = v;
+            }
+            l.lock_scale = false;
+        });
+        let mark = params::decimal_mark();
+        let written = |text: &str| text.replace('.', &mark.to_string());
+        let place = |w: &mut Window, number: &str| w.shown(Vec::new(), 400.0).into_iter().find(|(word, _)| *word == written(number)).map(|(_, at)| at);
+        let key = |k| egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        let (across, down) = (place(&mut w, "960.0").expect("X"), place(&mut w, "540.0").expect("Y"));
+        w.drag(across.center(), &[]);
+        assert_eq!(place(&mut w, "540.0"), Some(down), "what follows stays where it is");
+        let typed = place(&mut w, "960.0").expect("what is typed over");
+        assert!((typed.center() - across.center()).length() < 1.1, "{typed:?} for {across:?}");
+        let steps = w.s.history.steps().0;
+        for (says, then) in [("1920/2+7", egui::Key::Tab), ("+=10", egui::Key::Tab), ("50", egui::Key::Tab), ("25", egui::Key::Enter)] {
+            w.frame(vec![egui::Event::Text(says.into())]);
+            w.frame(vec![key(then)]);
+            for _ in 0..3 {
+                w.frame(Vec::new());
+            }
+        }
+        let l = &w.s.scene.layers[0];
+        assert_eq!([slot::POSITION_X, slot::POSITION_Y, slot::SCALE_X, slot::SCALE_Y].map(|p| l.p[p].base), [967.0, 550.0, 0.5, 0.25]);
+        assert_eq!(w.s.history.steps().0, steps + 4, "a step each");
+        // An opacity is written with a place only where it has one.
+        assert!(place(&mut w, "56.5").is_some());
+        Arc::make_mut(&mut w.s.scene.layers[0]).p[slot::OPACITY].base = 0.5;
+        assert!(place(&mut w, "50").is_some() && place(&mut w, "50.0").is_some(), "Opacity, and the Scale's");
+    }
+
     /// A key rested on says its time, its property and value, and its ease.
     #[test]
     fn a_key_tells_what_it_is() {
@@ -6588,7 +6823,7 @@ mod tests {
         let mark = crate::params::decimal_mark();
         assert!(tip.starts_with(&format!("00:00:01:15   Rotation 0x+90{mark}0\u{b0}   ")), "{tip}");
         let tip = key_tip(&w.s, 0, slot::OPACITY, 0).expect("a key");
-        assert!(tip.contains(&format!("Opacity 50{mark}0 %")), "{tip}");
+        assert!(tip.contains("Opacity 50%  "), "{tip}");
         assert!(key_tip(&w.s, 0, slot::ROTATION, 7).is_none());
     }
 
@@ -6677,7 +6912,7 @@ mod tests {
         assert_eq!(rows_of(&w.s).len(), count);
         click(&mut w, 130.0);
         assert_eq!((w.s.effect_setting.picked(), w.s.chosen), (Some("Drop Shadow"), Some(0)));
-        click(&mut w, UNDER + VALUES + 12.0);
+        click(&mut w, Cols::new(0.0, 546.0, Widths::default()).values() + 12.0);
         assert!(w.s.scene.layers[0].extra_curve_ids.is_empty() && w.s.scene.layers[0].shadow != 40.0, "Reset");
         click(&mut w, 130.0);
         w.s.delete();

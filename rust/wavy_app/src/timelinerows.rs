@@ -3,7 +3,8 @@
 //! Path line.
 
 use wavy_core::edit;
-use wavy_core::project::{parts, slot, Json, Layer, Scene, Wtf8, PROPERTY_COUNT, PROPERTY_NAMES};
+use wavy_core::orientation;
+use wavy_core::project::{parts, slot, Json, Layer, Scene, Wtf8, PROPERTY_COUNT, PROPERTY_KEYS, PROPERTY_NAMES};
 
 /// The properties Reveal Expression Errors found failing: layer id and
 /// property (none: the Source Text's).
@@ -80,6 +81,7 @@ pub(crate) fn group_of(p: usize) -> usize {
         slot::SCALE_X | slot::SCALE_Y | slot::SCALE_Z => slot::SCALE_X,
         slot::ROTATION | slot::ROTATION_X | slot::ROTATION_Y => slot::ROTATION,
         slot::ANCHOR_X | slot::ANCHOR_Y | slot::ANCHOR_Z => slot::ANCHOR_X,
+        slot::ORIENTATION_X | slot::ORIENTATION_Y | slot::ORIENTATION_Z => slot::ORIENTATION_X,
         _ => p,
     }
 }
@@ -95,22 +97,50 @@ fn dimensions(l: &Layer, p: usize) -> Vec<usize> {
     match group_of(p) {
         slot::POSITION_X => z(vec![slot::POSITION_X, slot::POSITION_Y], slot::POSITION_Z),
         slot::SCALE_X => z(vec![slot::SCALE_X, slot::SCALE_Y], slot::SCALE_Z),
-        slot::ROTATION if l.three_d => vec![slot::ROTATION_X, slot::ROTATION_Y, slot::ROTATION],
-        slot::ROTATION => vec![slot::ROTATION],
         slot::ANCHOR_X => z(vec![slot::ANCHOR_X, slot::ANCHOR_Y], slot::ANCHOR_Z),
+        slot::ORIENTATION_X => orientation::SLOTS.to_vec(),
         _ => vec![p],
     }
 }
 
-/// separatedDimensions: a property of no group is always its own.
+/// separatedDimensions: a property of no group is always its own, and so is each rotation of
+/// a layer in depth, as After Effects has them.
 fn separated(l: &Layer, p: usize) -> bool {
     match group_of(p) {
         slot::POSITION_X => l.separate_position,
         slot::SCALE_X => l.separate_scale,
-        slot::ROTATION => l.separate_rotation,
         slot::ANCHOR_X => l.separate_anchor,
+        // Its angles are one turn.
+        slot::ORIENTATION_X => false,
         _ => true,
     }
+}
+
+/// Where After Effects lists a property of a layer's Transform; those it has none of come last.
+fn transform_place(p: usize) -> usize {
+    const ORDER: [usize; 14] = [
+        slot::ANCHOR_X,
+        slot::ANCHOR_Y,
+        slot::ANCHOR_Z,
+        slot::POSITION_X,
+        slot::POSITION_Y,
+        slot::POSITION_Z,
+        slot::SCALE_X,
+        slot::SCALE_Y,
+        slot::SCALE_Z,
+        slot::ORIENTATION_X,
+        slot::ROTATION_X,
+        slot::ROTATION_Y,
+        slot::ROTATION,
+        slot::OPACITY,
+    ];
+    ORDER.iter().position(|&o| o == p).unwrap_or(ORDER.len())
+}
+
+/// Where the name of a property starts that is under `guides` headings (a line each): its
+/// keyframe icon and then it, both clear of the name of the heading they are under.
+fn name_left(guides: u8) -> f32 {
+    100.0 + 16.0 * guides.count_ones() as f32
 }
 
 /// isImageSequenceName: "shot_[0001-0120].png", a frame rate after "|" or not.
@@ -183,7 +213,7 @@ fn id_percent(id: &str) -> bool {
 }
 
 /// Is the property `p` an angle that turns, written "0x+0,0°" as After
-/// Effects writes it?
+/// Effects writes it? (An Orientation's do not: they are once around, "0,0°".)
 pub(crate) fn angle_slot(p: usize) -> bool {
     matches!(
         p,
@@ -322,6 +352,22 @@ pub(crate) fn effect_keyed(l: &Layer, name: &str) -> bool {
     l.extra_curve_ids.iter().any(|id| id.to_str().rsplit_once('/').is_some_and(|(effect, _)| effect == name))
 }
 
+/// What `count` dimensions from `p` on are called together: "Position".
+pub(crate) fn together(l: &Layer, p: usize, count: usize) -> String {
+    let name = property_name(l, p);
+    match name.strip_prefix("X ").or_else(|| name.strip_suffix(" X")) {
+        Some(whole) if count > 1 => whole.to_string(),
+        _ => name,
+    }
+}
+
+/// What a value of a transform after the first is called: as the layer's own is.
+fn stacked_name(l: &Layer, id: &str) -> Option<String> {
+    let (_, part) = id.strip_prefix("Xform/")?.rsplit_once('/')?;
+    let own = PROPERTY_KEYS.iter().position(|k| k.eq_ignore_ascii_case(part))?;
+    Some(wavy_core::project::name_of(l, own).into())
+}
+
 /// timelinePropertyName: what to call the row of the property `p`.
 pub(crate) fn property_name(l: &Layer, p: usize) -> String {
     // With several Text Animations, the edited one's In and Out say which.
@@ -338,7 +384,7 @@ pub(crate) fn property_name(l: &Layer, p: usize) -> String {
         }
     }
     if p < PROPERTY_COUNT {
-        return if l.three_d && p == slot::ROTATION { "Rotation Z".into() } else { PROPERTY_NAMES[p].into() };
+        return wavy_core::project::name_of(l, p).into();
     }
     let id = extra_id(l, p);
     if id == "Shape/path" {
@@ -352,9 +398,13 @@ pub(crate) fn property_name(l: &Layer, p: usize) -> String {
     // the template's).
     if let Some((_, what)) = wavy_core::essential::read_curve_id(&id) {
         return match what.strip_prefix("p:").and_then(|n| n.parse::<usize>().ok()).filter(|&n| n < PROPERTY_COUNT) {
-            Some(n) => PROPERTY_NAMES[n].into(),
-            None => what.rsplit('/').next().unwrap_or(what).into(),
+            Some(slot::ROTATION) => PROPERTY_NAMES[slot::ROTATION].into(),
+            Some(n) => wavy_core::project::name_of(l, n).into(),
+            None => stacked_name(l, what.strip_prefix("x:").unwrap_or(what)).unwrap_or_else(|| what.rsplit('/').next().unwrap_or(what).into()),
         };
+    }
+    if let Some(name) = stacked_name(l, &id) {
+        return name;
     }
     // A sound effect's value, by the effect it belongs to ("Echo Time").
     if let Some(name) = id.starts_with("Sound/").then(|| wavy_media::soundfx::curve_name(l, &id)).flatten() {
@@ -554,6 +604,19 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
         if (slot::SHAPE_WIGGLE_SIZE..=slot::SHAPE_TAPER_END_EASE).contains(&p) {
             continue;
         }
+        // Orientation, numbered last too: one row of a layer in depth (a light is aimed instead),
+        // which R shows with the rotations.
+        if p >= slot::ORIENTATION_X {
+            let shows = match filter {
+                -1 => true,
+                -2 => orientation::SLOTS.into_iter().any(shown_keyed),
+                _ => filter == slot::ROTATION as i32,
+            };
+            if p == slot::ORIENTATION_X && l.three_d && kind != b"light" && shows {
+                transforms.push(p);
+            }
+            continue;
+        }
         if p == slot::AUDIO_LEVELS {
             if sound {
                 if wanted(p) || filter == slot::AUDIO_LEVELS as i32 {
@@ -698,6 +761,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
     if kind == b"camera" && filter < 0 {
         transforms.extend((PROPERTY_COUNT..PROPERTY_COUNT + l.extra_curves.len()).filter(|&c| extra_id(l, c).starts_with("Lens/") && wanted(c)));
     }
+    transforms.sort_by_key(|&p| transform_place(p));
 
     let heading = |rows: &mut Vec<Row>, section: u8| rows.push(Row::Group(i, section, Wtf8::new()));
     // An instance's Essential Properties (After Effects' Master Properties),
@@ -709,23 +773,22 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
             heading(rows, 15);
             if l.extra.get(wavy_core::essential::OPEN).is_none_or(|v| v.to_bool(true)) || filter != -1 || everything {
                 for (name, axes, k) in shown {
-                    rows.push(Row::Property(PropertyRow { layer: i, name, axes, name_left: 98.0, guides: 1, keys: Keys::Essential(k) }));
+                    rows.push(Row::Property(PropertyRow { layer: i, name, axes, name_left: name_left(1), guides: 1, keys: Keys::Essential(k) }));
                 }
             }
         }
     }
-    let row = |p: usize, guides: u8, name_left: Option<f32>| {
+    let row = |p: usize, guides: u8| {
         let paired = p < PROPERTY_COUNT && !separated(l, p) && dimensions(l, p).len() > 1;
-        let name_left = name_left.unwrap_or(if p == 6 || p == 7 { 114.0 } else { 98.0 });
         let name = if paired {
             match p {
                 slot::POSITION_X => "Position",
-                slot::ROTATION => "Rotation",
                 slot::ANCHOR_X => "Anchor Point",
+                slot::ORIENTATION_X => "Orientation",
                 _ => "Scale",
             }
             .to_string()
-        } else if name_left >= 130.0 {
+        } else if guides == 7 {
             // Under its own Text Animation's heading, In and Out need no more.
             match p {
                 6 => "In".into(),
@@ -736,20 +799,20 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
             property_name(l, p)
         };
         let axes = if paired { dimensions(l, p) } else { vec![p] };
-        Row::Property(PropertyRow { layer: i, name, axes, name_left, guides, keys: Keys::Numbers })
+        Row::Property(PropertyRow { layer: i, name, axes, name_left: name_left(guides), guides, keys: Keys::Numbers })
     };
     // An added curve's, a point's or a colour's parts on one line.
-    let whole = |p: usize, name: Option<String>, guides: u8, name_left: f32| {
+    let whole = |p: usize, name: Option<String>, guides: u8| {
         let parts = parts::of(l, p);
         let axes = parts.map_or_else(|| vec![p], |parts| parts.curves().to_vec());
         let name = name.unwrap_or_else(|| if parts.is_some() { whole_name(l, p) } else { property_name(l, p) });
-        Row::Property(PropertyRow { layer: i, name, axes, name_left, guides, keys: Keys::Numbers })
+        Row::Property(PropertyRow { layer: i, name, axes, name_left: name_left(guides), guides, keys: Keys::Numbers })
     };
 
     if !transforms.is_empty() {
         heading(rows, 1);
         if l.transform_expanded || filter != -1 || everything {
-            rows.extend(transforms.iter().map(|&p| row(p, 1, None)));
+            rows.extend(transforms.iter().map(|&p| row(p, 1)));
         }
     }
     for at in &l.additional_transforms {
@@ -767,7 +830,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
             }
             let Some(p) = p.filter(|&p| filter != -2 || shown_keyed(p) || axes.iter().flatten().any(|&q| shown_keyed(q))) else { return };
             let axes = if axes.is_empty() { vec![p] } else { axes.iter().flatten().copied().collect() };
-            rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes, name_left: 98.0, guides: 1, keys: Keys::Numbers }));
+            rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes, name_left: name_left(1), guides: 1, keys: Keys::Numbers }));
         };
         let deep = |a: Option<usize>, b: Option<usize>, c: Option<usize>| if l.three_d { vec![a, b, c] } else { vec![a, b] };
         for (apart, names, paired, like) in [
@@ -781,9 +844,9 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
                 continue;
             }
             let labels = match paired {
-                "Anchor Point" => ["Anchor Point X", "Anchor Point Y", "Anchor Point Z"],
+                "Anchor Point" => ["X Anchor Point", "Y Anchor Point", "Z Anchor Point"],
                 "Position" => ["X Position", "Y Position", "Z Position"],
-                _ => ["Scale X", "Scale Y", "Scale Z"],
+                _ => ["X Scale", "Y Scale", "Z Scale"],
             };
             add(like, labels[0], x, &[]);
             add(like, labels[1], y, &[]);
@@ -794,9 +857,9 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
         let [rotation, rx, ry] = ["Rotation", "RotationX", "RotationY"].map(curve);
         if !l.three_d {
             add(slot::ROTATION, "Rotation", rotation, &[]);
-        } else if !at.separate_rotation {
-            add(slot::ROTATION, "Rotation", rotation, &[rx, ry, rotation]);
         } else {
+            let turned = ["OrientationX", "OrientationY", "OrientationZ"].map(curve);
+            add(slot::ROTATION, "Orientation", turned[0], &turned);
             add(slot::ROTATION, "X Rotation", rx, &[]);
             add(slot::ROTATION, "Y Rotation", ry, &[]);
             add(slot::ROTATION, "Z Rotation", rotation, &[]);
@@ -829,15 +892,15 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
                 if l.path_expanded || filter == -2 || everything {
                     if path_line {
                         let axes = l.find_extra(&Wtf8::from("Shape/path".to_string())).into_iter().collect();
-                        rows.push(Row::Property(PropertyRow { layer: i, name: "Path".into(), axes, name_left: 98.0, guides: 3, keys: Keys::ShapePath }));
+                        rows.push(Row::Property(PropertyRow { layer: i, name: "Path".into(), axes, name_left: name_left(3), guides: 3, keys: Keys::ShapePath }));
                     }
-                    rows.extend(path.iter().map(|&p| row(p, 3, None)));
+                    rows.extend(path.iter().map(|&p| row(p, 3)));
                 }
             }
             for (m, shown) in &modifiers {
                 rows.push(Row::Group(i, 18, Wtf8::from(m.id)));
                 if wavy_render::modifiers::is_open(l, m.id) || filter != -1 || everything {
-                    rows.extend(shown.iter().map(|&p| row(p, 3, None)));
+                    rows.extend(shown.iter().map(|&p| row(p, 3)));
                 }
             }
             // A shape's Gradient Fill and Gradient Stroke under its Shape
@@ -856,7 +919,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
                 if crate::timeline::gradient_open(l, stroke) || filter != -1 || everything {
                     for (name, axes) in [("Start Point", [sx, sy]), ("End Point", [ex, ey])] {
                         if pair(axes[0], axes[1]) {
-                            rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes: axes.to_vec(), name_left: 98.0, guides: 3, keys: Keys::Numbers }));
+                            rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes: axes.to_vec(), name_left: name_left(3), guides: 3, keys: Keys::Numbers }));
                         }
                     }
                 }
@@ -876,7 +939,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
         }
         heading(rows, section);
         if open {
-            rows.extend(list.iter().map(|&p| row(p, 1, None)));
+            rows.extend(list.iter().map(|&p| row(p, 1)));
         }
     }
 
@@ -892,7 +955,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
                 let curve = |what: &str| l.find_extra(&Wtf8::from(format!("Mask/{m}/{what}")));
                 let driven = |c: Option<usize>| c.and_then(|c| l.at(c)).is_some_and(|c| !c.keys.is_empty() || c.has_expression());
                 let mut line = |name: &str, curve: Option<usize>, keys: Keys| {
-                    rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes: curve.into_iter().collect(), name_left: 120.0, guides: 3, keys }));
+                    rows.push(Row::Property(PropertyRow { layer: i, name: name.into(), axes: curve.into_iter().collect(), name_left: name_left(3), guides: 3, keys }));
                 };
                 let path_keyed = curve("path").and_then(|c| l.at(c)).is_some_and(|c| !c.keys.is_empty());
                 if filter == -1 || (filter == -2 && !failing_only && (modified_too || path_keyed)) {
@@ -973,7 +1036,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
         if l.text_animation_expanded || filter != -1 || everything {
             if !stacked {
                 let list = if stack.is_empty() { &effects } else { &stacks[0] };
-                rows.extend(list.iter().map(|&p| row(p, 3, Some(114.0))));
+                rows.extend(list.iter().map(|&p| row(p, 3)));
             } else {
                 for (uid, mine) in stack.iter().zip(&stacks) {
                     if mine.is_empty() {
@@ -981,7 +1044,7 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
                     }
                     rows.push(Row::Group(i, 10, uid.clone()));
                     if !l.folded_text_animations.contains(uid) || filter == -2 || everything {
-                        rows.extend(mine.iter().map(|&p| row(p, 7, Some(130.0))));
+                        rows.extend(mine.iter().map(|&p| row(p, 7)));
                     }
                 }
             }
@@ -994,10 +1057,10 @@ fn listed(scene: &Scene, i: usize, chosen: i32, any_light: bool, failing: &Faili
         let open = effect_open(l, &name);
         rows.push(Row::Group(i, 19, Wtf8::from(name.as_str())));
         if open || filter != -1 || everything {
-            rows.extend(list.iter().map(|&p| whole(p, setting_name(&extra_id(l, p)).map(|(_, label)| label), 3, 98.0)));
+            rows.extend(list.iter().map(|&p| whole(p, setting_name(&extra_id(l, p)).map(|(_, label)| label), 3)));
         }
     }
-    rows.extend(parameters.iter().map(|&p| whole(p, None, 1, 98.0)));
+    rows.extend(parameters.iter().map(|&p| whole(p, None, 1)));
 }
 
 /// propertyChangedFromNew: a transform or effect slider set away from where
@@ -1042,7 +1105,7 @@ mod tests {
         let s = scene(r#"{"name":"P","type":"shape","shapeKind":"path","transformExpanded":true,"shapePoints":[{"p":[0,0],"in":[0,0],"out":[0,0]}]}"#);
         let rows = shown(&s);
         let head: Vec<&str> = rows.iter().map(String::as_str).take(9).collect();
-        assert_eq!(head, ["# 1", "Position x2", "Scale x2", "Rotation x1", "Opacity x1", "Anchor Point x2", "# 4", "# 5", "Path x0"]);
+        assert_eq!(head, ["# 1", "Anchor Point x2", "Position x2", "Scale x2", "Rotation x1", "Opacity x1", "# 4", "# 5", "Path x0"]);
         // No modifier in use: none listed, the path's list holding none of them.
         assert!(!rows.iter().any(|r| r.starts_with("# 18") || r.starts_with("Trim")), "{rows:?}");
         assert_eq!(rows.last().map(String::as_str), Some("# 2"));
@@ -1125,11 +1188,62 @@ mod tests {
         assert_eq!(shown(&s), ["# 1", "Rotation x1"]);
     }
 
+    /// After Effects' order, the Orientation on one row and each of the three rotations on a row
+    /// of its own -- also of a project that has them held together, as the Qt program could.
     #[test]
-    fn a_3d_layer_under_a_light_has_one_rotation_row_and_a_surface() {
-        let s = scene(r#"{"name":"F","type":"fill","threeD":true,"transformExpanded":true},{"name":"L","type":"light","threeD":true}"#);
+    fn a_3d_layer_under_a_light_has_three_rotation_rows_and_a_surface() {
+        for held in [false, true] {
+            let s = scene(&format!(r#"{{"name":"F","type":"fill","threeD":true,"transformExpanded":true,"separateRotation":{}}},{{"name":"L","type":"light","threeD":true}}"#, !held));
+            let rows = shown(&s);
+            assert_eq!(&rows[..9], ["# 1", "Anchor Point x3", "Position x3", "Scale x3", "Orientation x3", "X Rotation x1", "Y Rotation x1", "Z Rotation x1", "Opacity x1"]);
+            assert_eq!(&rows[9..], ["# 9", "Shine x1", "Gloss x1", "# 2"]);
+        }
+    }
+
+    /// Dimensions apart are listed where the whole would be; what After Effects has no such
+    /// row for comes after them.
+    #[test]
+    fn dimensions_apart_keep_the_place_of_the_whole() {
+        let s = scene(r#"{"name":"C","type":"camera","threeD":true,"transformExpanded":true,"separatePosition":true}"#);
         let rows = shown(&s);
-        assert_eq!(&rows[..6], ["# 1", "Position x3", "Scale x3", "Rotation x3", "Opacity x1", "Anchor Point x3"]);
-        assert_eq!(&rows[6..], ["# 9", "Shine x1", "Gloss x1", "# 2"]);
+        assert_eq!(&rows[..9], ["# 1", "X Position x1", "Y Position x1", "Z Position x1", "Orientation x3", "X Rotation x1", "Y Rotation x1", "Z Rotation x1", "Zoom x1"]);
+        let s = scene(r#"{"name":"F","type":"fill","transformExpanded":true,"separateScale":true,"separateAnchor":true}"#);
+        let rows = shown(&s);
+        assert_eq!(&rows[..8], ["# 1", "X Anchor Point x1", "Y Anchor Point x1", "Position x2", "X Scale x1", "Y Scale x1", "Rotation x1", "Opacity x1"]);
+    }
+
+    /// An Orientation is of what stands in depth and is not aimed: R shows it with the rotations,
+    /// U when it has a key, and a transform stacked on such a layer has one as the first has.
+    #[test]
+    fn an_orientation_is_listed_where_there_is_depth() {
+        use std::sync::Arc;
+        let mut s = scene(r#"{"name":"L","type":"light","threeD":true,"transformExpanded":true}"#);
+        assert!(!shown(&s).contains(&"Orientation x3".to_string()), "a light is aimed");
+        let set = |s: &mut Scene, f: &dyn Fn(&mut Layer)| f(Arc::make_mut(&mut s.layers[0]));
+        s = scene(r#"{"name":"F","type":"fill","transformExpanded":true}"#);
+        assert!(!shown(&s).iter().any(|r| r.starts_with("Orientation")), "a flat layer");
+        set(&mut s, &|l| {
+            (l.three_d, l.transform_filter) = (true, slot::ROTATION as i32);
+        });
+        assert_eq!(shown(&s), ["# 1", "Orientation x3", "X Rotation x1", "Y Rotation x1", "Z Rotation x1"]);
+        set(&mut s, &|l| {
+            l.transform_filter = -2;
+            l.p[slot::OPACITY].keys.edit(|list| wavy_core::keys::set(list, 0.0, 1.0));
+        });
+        assert_eq!(shown(&s), ["# 1", "Opacity x1"]);
+        wavy_core::edit::set_animated(&mut s, 0, slot::ORIENTATION_Z, 0.0, 30.0, true);
+        assert_eq!(shown(&s), ["# 1", "Orientation x3", "Opacity x1"]);
+
+        set(&mut s, &|l| {
+            l.transform_filter = -1;
+            wavy_core::edit::add_additional_transform(l, "");
+        });
+        let rows = shown(&s);
+        let stacked: Vec<&str> = rows.iter().rposition(|r| r == "Anchor Point x3").map(|at| rows[at..].iter().take(7).map(String::as_str).collect()).unwrap_or_default();
+        assert_eq!(stacked, ["Anchor Point x3", "Position x3", "Scale x3", "Orientation x3", "X Rotation x1", "Y Rotation x1", "Z Rotation x1"], "{rows:?}");
+        let l = &s.layers[0];
+        let turned = l.find_extra(&wavy_core::project::transform_curve(&l.additional_transforms[0].id, "OrientationY")).expect("its curve");
+        assert_eq!([slot::ORIENTATION_Y, turned].map(|p| (property_name(l, p), together(l, p - 1, 3))), [(); 2].map(|_| ("Y Orientation".to_string(), "Orientation".to_string())));
+        assert!(!angle(l, slot::ORIENTATION_Y) && !angle(l, turned) && angle(l, slot::ROTATION_Y), "once around: no turns are counted");
     }
 }

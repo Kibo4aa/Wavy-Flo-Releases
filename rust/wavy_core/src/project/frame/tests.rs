@@ -378,3 +378,127 @@ fn an_expression_on_a_point_or_a_colour_is_of_the_whole() {
     let now = |id: &str| frames.value(0, s.layers[0].find_extra(&Wtf8::from(id)).expect("there") as i32, 0.0);
     assert_eq!(ids.map(now), [30.0, 40.0, 1.0, 40.0, 0.25, 30.0, 71.0]);
 }
+
+// ---- Orientation (orientation.rs) ------------------------------------------------------------
+
+/// A layer in depth: off the middle, turned, sized and hung by a corner.
+fn deep() -> Scene {
+    scene(
+        r##"{"id": "a", "name": "a", "type": "shape", "shapeKind": "rect", "duration": 120, "threeD": true, "properties": {
+            "positionX": {"value": 100}, "positionY": {"value": 50}, "positionZ": {"value": -30},
+            "rotationX": {"value": 20}, "rotationY": {"value": 30}, "rotation": {"value": 40},
+            "scaleX": {"value": 2}, "scaleY": {"value": 1.5}, "scaleZ": {"value": 1},
+            "anchorX": {"value": 10}, "anchorY": {"value": 5}, "anchorZ": {"value": 3}}}"##,
+        "",
+    )
+}
+
+/// What `deep` is placed by, its Orientation's turn at its place among the rest.
+fn placed(orientation: [f32; 3]) -> Matrix4 {
+    let mut m = Matrix4::identity();
+    m.translate(100.0, 50.0, -30.0);
+    m.rotate(orientation[0], 1.0, 0.0, 0.0);
+    m.rotate(orientation[1], 0.0, 1.0, 0.0);
+    m.rotate(orientation[2], 0.0, 0.0, 1.0);
+    m.rotate(40.0, 0.0, 0.0, 1.0);
+    m.rotate(30.0, 0.0, 1.0, 0.0);
+    m.rotate(20.0, 1.0, 0.0, 0.0);
+    m.scale(2.0, 1.5, 1.0);
+    m
+}
+
+fn orient(l: &mut Layer, angles: [f64; 3]) {
+    for (p, v) in orientation::SLOTS.into_iter().zip(angles) {
+        l.p[p].base = v;
+    }
+}
+
+/// At rest it leaves a layer where it always was, to the last bit; else it stands outside of the
+/// rotations, about X last. A flat layer has none; one stacked on it turns what it is stacked on.
+#[test]
+fn an_orientation_is_outside_of_the_rotations() {
+    use std::sync::Arc;
+    let mut s = deep();
+    let hung = |mut m: Matrix4| {
+        m.translate(-10.0, -5.0, -3.0);
+        m
+    };
+    assert_eq!(Frames::new(&s).world_matrix(0, 0.0), hung(placed([0.0; 3])));
+    orient(Arc::make_mut(&mut s.layers[0]), [15.0, 60.0, 335.0]);
+    assert_eq!(Frames::new(&s).world_matrix(0, 0.0), hung(placed([15.0, 60.0, 335.0])));
+
+    let mut flat = s.clone();
+    Arc::make_mut(&mut flat.layers[0]).three_d = false;
+    let turned = Frames::new(&flat).world_matrix(0, 0.0);
+    orient(Arc::make_mut(&mut flat.layers[0]), [0.0; 3]);
+    assert_eq!(turned, Frames::new(&flat).world_matrix(0, 0.0));
+
+    // Stacked: about its own anchor, its Orientation outside of its rotations.
+    let l = Arc::make_mut(&mut s.layers[0]);
+    orient(l, [0.0; 3]);
+    let id = crate::edit::add_additional_transform(l, "");
+    assert_eq!(Frames::new(&s).world_matrix(0, 0.0), hung(placed([0.0; 3])), "one just added");
+    let l = Arc::make_mut(&mut s.layers[0]);
+    for (part, v) in [("AnchorX", 7.0), ("OrientationX", 30.0), ("OrientationZ", 10.0), ("Rotation", 25.0)] {
+        let at = l.find_extra(&transform_curve(&id, part)).expect(part);
+        l.at_mut(at).unwrap().base = v;
+    }
+    let mut wanted = placed([0.0; 3]);
+    wanted.translate(7.0, 0.0, 0.0);
+    wanted.rotate(30.0, 1.0, 0.0, 0.0);
+    wanted.rotate(10.0, 0.0, 0.0, 1.0);
+    wanted.rotate(25.0, 0.0, 0.0, 1.0);
+    wanted.scale(1.0, 1.0, 1.0);
+    wanted.translate(-7.0, 0.0, 0.0);
+    assert_eq!(Frames::new(&s).world_matrix(0, 0.0), hung(wanted));
+}
+
+/// Keyed, the layer and every number of it go the shortest way; an expression reads the three
+/// as one value, by its name and through "transform", and its loops go on the way they went.
+#[test]
+fn a_keyed_orientation_goes_the_shortest_way_and_expressions_read_it() {
+    use std::sync::Arc;
+    let mut s = deep();
+    let l = Arc::make_mut(&mut s.layers[0]);
+    for (p, (a, b)) in orientation::SLOTS.into_iter().zip([(0.0, 0.0), (350.0, 10.0), (0.0, 0.0)]) {
+        l.p[p].keys.edit(|list| {
+            keys::set(list, 0.0, a);
+            keys::set(list, 20.0, b);
+        });
+    }
+    let y = slot::ORIENTATION_Y as i32;
+    let f = Frames::new(&s);
+    assert_eq!([0.0, 20.0, 60.0].map(|t| f.value(0, y, t)), [350.0, 10.0, 10.0]);
+    assert!((f.value(0, y, 5.0) - 355.0).abs() < 1e-9 && f.value(0, y, 10.0).abs() < 1e-9 && (f.value(0, y, 15.0) - 5.0).abs() < 1e-9);
+    let half = Frames::new(&s).world_matrix(0, 10.0);
+    let still = Frames::new(&deep()).world_matrix(0, 10.0);
+    for (r, c) in (0..16).map(|k| (k / 4, k % 4)) {
+        assert!((half.at(r, c) - still.at(r, c)).abs() < 1e-4, "half way it stands as one at rest");
+    }
+
+    for own in ["transform.orientation[1]", "orientation[1]", "thisComp.layer(\"a\").transform.orientation[1]", "transform.orientation.valueAtTime(time)[1]"] {
+        gives(&s, own, 5.0, 355.0);
+    }
+    gives(&s, "transform.orientation.length", 5.0, 3.0);
+    gives(&s, "transform.orientation.key(2).value[1]", 0.0, 10.0);
+    // An expression's own variable of the name is still its own.
+    gives(&s, "orientation = 7; orientation + 1", 0.0, 8.0);
+
+    // One on the Orientation itself: `value` is all three, each takes its own part.
+    let on = |expression: &str, t: f64| {
+        let mut s = s.clone();
+        let l = Arc::make_mut(&mut s.layers[0]);
+        for p in orientation::SLOTS {
+            crate::edit::set_expression_text(&mut l.p[p], expression);
+        }
+        let f = Frames::new(&s);
+        assert_eq!(f.expression_failure(0, slot::ORIENTATION_Y, t), None);
+        orientation::SLOTS.map(|p| f.value(0, p as i32, t))
+    };
+    let close = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6);
+    assert!(close(on("value + [1, 2, 3]", 5.0), [1.0, 357.0, 3.0]), "{:?}", on("value + [1, 2, 3]", 5.0));
+    // A degree a frame, on past the last key; and 20 more each time around.
+    assert!(close(on("loopOut(\"continue\")", 26.0), [0.0, 16.0, 0.0]), "{:?}", on("loopOut(\"continue\")", 26.0));
+    assert!(close(on("loopOut(\"offset\")", 25.0), [0.0, 375.0, 0.0]), "{:?}", on("loopOut(\"offset\")", 25.0));
+    assert!(close(on("loopOut()", 30.0), [0.0; 3]));
+}

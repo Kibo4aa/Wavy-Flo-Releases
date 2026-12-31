@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crate::edit;
 use crate::keys::{self, Ease};
+use crate::orientation;
 use crate::project::frame::Frames;
 use crate::project::matrix::Matrix4;
 use crate::project::{slot, Expression, Layer, Marker, Property, Scene, Wtf8};
@@ -293,23 +294,21 @@ pub fn set_keep_aimed(scene: &mut Scene, aimers: &[usize], target_id: &Wtf8) -> 
     }
     let frame = scene.frame;
     let mut names = Vec::new();
-    let mut keyed_turns = false;
+    let mut keyed_turns = "";
     for &i in &changing {
         names.push(scene.layers[i].name.to_string());
         let t = frame.round() - scene.layers[i].start;
         if target.is_some() {
-            // Aimed at the layer from here on: a camera's own Rotation X and
-            // Y, unless they are animated, no longer turn it away from it.
-            let l = &scene.layers[i];
-            let animated = [slot::ROTATION_X, slot::ROTATION_Y].iter().any(|&s| !l.p[s].keys.is_empty() || l.p[s].has_expression());
-            let camera = l.kind == "camera";
+            // Aimed at the layer from here on: a camera's own Rotation and
+            // Orientation X and Y, unless they are animated, no longer turn it
+            // away from it.
+            let camera = scene.layers[i].kind == "camera";
             let l = Arc::make_mut(&mut scene.layers[i]);
-            if camera {
-                if animated {
-                    keyed_turns = true;
+            for (turns, said) in [(&orientation::SLOTS[..], "Orientation"), (&[slot::ROTATION_X, slot::ROTATION_Y], "Rotation X and Y")].into_iter().filter(|_| camera) {
+                if turns.iter().any(|&s| !l.p[s].keys.is_empty() || l.p[s].has_expression()) {
+                    keyed_turns = said;
                 } else {
-                    l.p[slot::ROTATION_X].base = 0.0;
-                    l.p[slot::ROTATION_Y].base = 0.0;
+                    turns[..2].iter().for_each(|&s| l.p[s].base = 0.0);
                 }
             }
             l.set_aim_at_id(target_id);
@@ -340,8 +339,8 @@ pub fn set_keep_aimed(scene: &mut Scene, aimers: &[usize], target_id: &Wtf8) -> 
     Ok(match target {
         Some(t) => {
             let mut said = format!("{who} keeps aimed at {} wherever either goes.", scene.layers[t].name);
-            if keyed_turns {
-                said.push_str(" Its own Rotation X and Y keys turn it on top.");
+            if !keyed_turns.is_empty() {
+                said.push_str(&format!(" Its own {keyed_turns} keys turn it on top."));
             }
             said
         }
@@ -1175,6 +1174,43 @@ mod tests {
         let k = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
         let along = (ahead[0] * to[0] + ahead[1] * to[1] + ahead[2] * to[2]) / k;
         assert!(along > 0.99999, "{along}");
+    }
+
+    /// A camera turned by its Orientation looks at the layer all the same, and keeps aimed at it.
+    #[test]
+    fn a_turned_camera_looks_at_the_layer_all_the_same() {
+        let looks_at_it = |s: &Scene| {
+            let frames = Frames::new(s);
+            let (m, target) = (frames.world_matrix(0, 0.0), frames.world_matrix(1, 0.0).map([0.0; 3]));
+            let (eye, ahead) = (m.map([0.0; 3]), m.map_vector([0.0, 0.0, 1.0]));
+            let to = [0, 1, 2].map(|k| target[k] - eye[k]);
+            (0..3).map(|k| ahead[k] * to[k]).sum::<f32>() / to.iter().map(|v| v * v).sum::<f32>().sqrt()
+        };
+        let turned = |s: &mut Scene| {
+            for (p, v) in orientation::SLOTS.into_iter().zip([12.0, 330.0, 20.0]) {
+                Arc::make_mut(&mut s.layers[0]).p[p].base = v;
+            }
+        };
+        let mut s = scene();
+        turned(&mut s);
+        assert!(looks_at_it(&s) < 0.999);
+        look_at(&mut s, 0, 1).expect("turns");
+        assert!(looks_at_it(&s) > 0.9999, "{}", looks_at_it(&s));
+        assert_eq!(orientation::SLOTS.map(|p| s.layers[0].p[p].base), [12.0, 330.0, 20.0]);
+
+        // Aimed from here on: only the lean about its own way of looking stays.
+        let mut s = scene();
+        turned(&mut s);
+        let id = s.layers[1].id.clone();
+        let said = set_keep_aimed(&mut s, &[0], &id).expect("aims");
+        assert!(looks_at_it(&s) > 0.9999 && !said.contains("turn it on top"), "{said}");
+        assert_eq!(orientation::SLOTS.map(|p| s.layers[0].p[p].base), [0.0, 0.0, 20.0]);
+        let mut s = scene();
+        for p in orientation::SLOTS {
+            edit::set_animated(&mut s, 0, p, 0.0, 10.0, true);
+        }
+        let id = s.layers[1].id.clone();
+        assert!(set_keep_aimed(&mut s, &[0], &id).expect("aims").contains("Its own Orientation keys turn it on top."));
     }
 
     #[test]

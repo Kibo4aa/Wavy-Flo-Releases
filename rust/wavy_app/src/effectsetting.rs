@@ -536,7 +536,7 @@ pub(crate) fn timeline_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::P
     }
     let at = Rect::from_min_size(Pos2::new(places.values, top + 2.0), Vec2::new(34.0, h - 4.0));
     let reset = ui.interact(at, id.with("reset"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-    painter.text(Pos2::new(at.left() + 2.0, mid), Align2::LEFT_CENTER, "Reset", FontId::proportional(11.0), theme::two(if reset.hovered() { 0x38A4FF } else { 0x6C7A8F }, if reset.hovered() { 0xF0C267 } else { 0xE2AD49 }));
+    painter.text(Pos2::new(at.left() + small::pick(2.0, 0.0), mid), Align2::LEFT_CENTER, "Reset", FontId::proportional(11.0), theme::two(if reset.hovered() { 0x38A4FF } else { 0x6C7A8F }, if reset.hovered() { 0xF0C267 } else { 0xE2AD49 }));
     if reset.on_hover_text("Reset effect parameters to default values").clicked() {
         act(s, li, Ask::Reset(name.into()));
     }

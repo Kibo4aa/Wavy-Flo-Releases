@@ -21,10 +21,6 @@ use crate::timeline::Places;
 use crate::tlpaint;
 use crate::touch::small;
 
-/// Where a property row's values begin: a folded heading says there what its
-/// modifier is set to, and the Shape Setup heading has its Add there.
-const VALUES: f32 = 240.0;
-
 // ---- Changing them --------------------------------------------------------------
 
 fn set_list(l: &mut Layer, key: &str, ids: Vec<String>) {
@@ -280,7 +276,7 @@ fn signed(v: f64) -> String {
 pub(crate) fn summary(l: &Layer, m: &Modifier, t: f64) -> String {
     let v = |p: usize| l.p[p].keyed_at(t);
     match m.id {
-        "pucker" => format!("{} %", signed(v(slot::SHAPE_PUCKER_BLOAT))),
+        "pucker" => format!("{}%", signed(v(slot::SHAPE_PUCKER_BLOAT))),
         "zigzag" => format!("{} px \u{b7} {} ridges", number(v(slot::SHAPE_ZIG_ZAG_SIZE)), number(v(slot::SHAPE_ZIG_ZAG_RIDGES))),
         "twist" => format!("{}\u{b0}", signed(v(slot::SHAPE_TWIST))),
         "round" => format!("{} px", number(v(slot::SHAPE_ROUND_CORNERS))),
@@ -293,7 +289,7 @@ pub(crate) fn summary(l: &Layer, m: &Modifier, t: f64) -> String {
         "offset" => format!("{} px", signed(v(slot::SHAPE_OFFSET_PATH))),
         "trim" => {
             let turn = v(slot::SHAPE_TRIM_OFFSET);
-            let mut said = format!("{} % \u{2192} {} %", number(v(slot::SHAPE_TRIM_START)), number(v(slot::SHAPE_TRIM_END)));
+            let mut said = format!("{}% \u{2192} {}%", number(v(slot::SHAPE_TRIM_START)), number(v(slot::SHAPE_TRIM_END)));
             if turn != 0.0 {
                 said += &format!(" \u{b7} {}\u{b0}", signed(turn));
             }
@@ -307,7 +303,7 @@ pub(crate) fn summary(l: &Layer, m: &Modifier, t: f64) -> String {
             }
             said
         }
-        "taper" => format!("start {} % \u{b7} end {} %", number(v(slot::SHAPE_TAPER_START_LENGTH)), number(v(slot::SHAPE_TAPER_END_LENGTH))),
+        "taper" => format!("start {}% \u{b7} end {}%", number(v(slot::SHAPE_TAPER_START_LENGTH)), number(v(slot::SHAPE_TAPER_END_LENGTH))),
         _ => String::new(),
     }
 }
@@ -399,7 +395,6 @@ pub(crate) fn heading_cells(ui: &mut egui::Ui, s: &mut State, painter: &egui::Pa
     let Some(l) = s.scene.layers.get(li).cloned() else { return };
     let mid = top + h / 2.0;
     let Places { eye, under, values } = places;
-    let values = small::pick(values, under + VALUES);
     let reach = small::pick(Vec2::new(24.0, h), Vec2::splat(15.0));
     let salt = ui.scope_id().with(("shape modifiers", li, section, key.to_string()));
     match section {
@@ -537,7 +532,7 @@ mod tests {
         let l = &s.scene.layers[0];
         let end = &l.p[slot::SHAPE_TRIM_END];
         assert_eq!((end.keys.len(), end.keyed_at(0.0), end.keyed_at(30.0)), (2, 0.0, 100.0));
-        assert_eq!(summary(l, mods::by_id("trim").unwrap(), 30.0), format!("{} % \u{2192} {} %", number(0.0), number(100.0)));
+        assert_eq!(summary(l, mods::by_id("trim").unwrap(), 30.0), format!("{}% \u{2192} {}%", number(0.0), number(100.0)));
         s.change(|scene| give_look(scene, 0, "dashes", "Marching Ants", 0.0, 30.0));
         let l = &s.scene.layers[0];
         assert!(!l.p[slot::SHAPE_DASH_OFFSET].expression.is_empty());

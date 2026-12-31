@@ -9,7 +9,7 @@ use std::sync::Arc;
 use eframe::egui;
 use wavy_core::edit;
 use wavy_core::project::frame::Frames;
-use wavy_core::project::{slot, sort_markers, Json, Layer, Marker, Property, Wtf8, MAX_LAYERS_PER_COMPOSITION};
+use wavy_core::project::{slot, sort_markers, Json, Layer, Marker, Property, Wtf8, MAX_LAYERS_PER_COMPOSITION, PLACING};
 
 use crate::app::State;
 
@@ -139,9 +139,7 @@ pub fn split_text(s: &mut State, per: i32) {
         let moves = |p: &Property| !p.keys.is_empty() || p.has_expression();
         let still = !l.extra.get("autoOrient").is_some_and(|v| v.to_bool(false))
             && l.additional_transforms.is_empty()
-            && [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z, slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z, slot::ROTATION, slot::ROTATION_X, slot::ROTATION_Y, slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z]
-                .iter()
-                .all(|&p| !moves(&l.p[p]));
+            && PLACING.iter().all(|&p| !moves(&l.p[p]));
         let (flat_2d, flat_3d) = {
             let mut flat = s.scene.clone();
             let own = Arc::make_mut(&mut flat.layers[index]);

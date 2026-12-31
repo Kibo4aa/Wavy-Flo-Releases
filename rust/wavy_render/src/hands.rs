@@ -31,10 +31,28 @@ pub struct Hands {
 
 /// So many lanes may draw without the card, whatever it is like: for a measurement
 /// (`--alone`).
+#[cfg(not(test))]
 static ALONE: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(test)]
+thread_local! {
+    /// (A test's own. Told to all of them, the others that were drawing just then went over to
+    /// another store of pictures, and one that counts how often its are made had one more.)
+    static ALONE: AtomicUsize = const { AtomicUsize::new(usize::MAX) };
+}
 
 pub fn draw_alone(lanes: usize) {
+    #[cfg(not(test))]
     ALONE.store(lanes, Ordering::Relaxed);
+    #[cfg(test)]
+    ALONE.with(|told| told.store(lanes, Ordering::Relaxed));
+}
+
+/// How many that was; `usize::MAX`, nobody said.
+fn told() -> usize {
+    #[cfg(not(test))]
+    return ALONE.load(Ordering::Relaxed);
+    #[cfg(test)]
+    ALONE.with(|told| told.load(Ordering::Relaxed))
 }
 
 /// How many lanes draw a film without the card, beside those that draw it with the card; 0
@@ -47,7 +65,7 @@ pub fn draw_alone(lanes: usize) {
 /// than from six lanes, where the longest took two and a half. The slow ones do not count: what
 /// they add the memory they all read takes from the others.)
 fn alone() -> usize {
-    match ALONE.load(Ordering::Relaxed) {
+    match told() {
         usize::MAX if card::helps() && proof::both() => machine::fast() / 2,
         usize::MAX => 0,
         told => told,
@@ -183,6 +201,8 @@ mod tests {
         std::thread::scope(|all| {
             all.spawn(|| {
                 assert!(card::leaves_to_it(true) && !card::beside());
+                assert_eq!(told(), usize::MAX, "what a test sets is none of the others' business");
+                draw_alone(1);
                 let alone = hands.take(2);
                 assert!(!card::leaves_to_it(true) && !card::beside());
                 drop(alone);

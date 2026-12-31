@@ -11,7 +11,7 @@ made="$root/rust/target/full/release"
 case "$1" in /*) to="$1" ;; *) to="$PWD/$1" ;; esac
 if pgrep -f "$to/Wavy-Flo-RS" > /dev/null; then echo "$to is open: left as it is" >&2; exit 1; fi
 mkdir -p "$to"
-cp "$made/Wavy-Flo-RS" "$made/PLUGINS.md" "$to/"
+cp "$made/Wavy-Flo-RS" "$made/PLUGINS.md" "$made/THIRD-PARTY.txt" "$to/"
 for part in effects Scripts extensions; do mkdir -p "$to/$part"; cp -R "$made/$part/." "$to/$part/"; done
 find "$to/Wavy-Flo-RS" "$to/effects" -type f | while read -r file; do
   file -b "$file" | grep -q "^Mach-O" || continue

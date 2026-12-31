@@ -54,11 +54,13 @@ pub struct Num<'a> {
     pub size: f32,
     /// There an angle that has not gone round once has no turns before it: "45,0°".
     pub short: bool,
+    /// Pointed at with a sideways pointer, as a value of the Timeline is.
+    pub sideways: bool,
 }
 
 impl<'a> Num<'a> {
     pub fn new(min: f64, max: f64) -> Num<'a> {
-        Num { min, max, step: 1.0, decimals: 2, shown: None, prefix: "", suffix: "", angle: false, timecode: None, ink: None, boxed: false, strong: false, centred: false, dialog: false, width: None, tip: SCRUB_TIP, special: "", spin: false, size: 1.0, short: false }
+        Num { min, max, step: 1.0, decimals: 2, shown: None, prefix: "", suffix: "", angle: false, timecode: None, ink: None, boxed: false, strong: false, centred: false, dialog: false, width: None, tip: SCRUB_TIP, special: "", spin: false, size: 1.0, short: false, sideways: false }
     }
 
     pub fn step(mut self, step: f64) -> Self {
@@ -83,7 +85,7 @@ impl<'a> Num<'a> {
     }
 
     pub fn suffix(mut self, suffix: &'a str) -> Self {
-        self.suffix = suffix;
+        self.suffix = unit(suffix);
         self
     }
 
@@ -136,6 +138,11 @@ impl<'a> Num<'a> {
         self
     }
 
+    pub fn sideways(mut self) -> Self {
+        self.sideways = true;
+        self
+    }
+
     /// The font a number is written in.
     fn font(&self) -> FontId {
         let font = if self.dialog {
@@ -177,7 +184,7 @@ impl<'a> Num<'a> {
     }
 
     fn cursor(&self) -> CursorIcon {
-        if self.spin {
+        if self.spin || self.sideways {
             CursorIcon::ResizeHorizontal
         } else {
             CursorIcon::Move
@@ -210,22 +217,33 @@ impl<'a> Num<'a> {
         [format!("{turns:.0}"), "x".into(), format!("{sign}{}", fixed(degrees.abs(), places, mark)), "\u{00B0}".into()]
     }
 
-    /// What a field to type into starts with: every place kept.
+    /// What a field to type into starts with: every place kept, but for noughts past
+    /// those that are written.
     fn typed_text(&self, v: f64, mark: char) -> String {
         if self.timecode.is_some() {
             return self.text(v, mark);
         }
-        fixed(v, self.decimals, mark)
+        let mut text = fixed(v, self.decimals, mark);
+        let written = self.shown.unwrap_or(self.decimals);
+        let mut places = self.decimals;
+        while places > written && text.ends_with('0') {
+            text.pop();
+            places -= 1;
+        }
+        if places == 0 && text.ends_with(mark) {
+            text.pop();
+        }
+        text
     }
 
-    /// `v` written with its prefix and suffix.
-    fn whole(&self, v: f64) -> String {
+    /// `v` as it is written, and after it its unit, which has an ink of its own.
+    fn whole(&self, v: f64) -> (String, &'a str) {
         if !self.special.is_empty() && v <= self.min {
-            self.special.to_string()
+            (self.special.to_string(), "")
         } else if self.angle {
-            self.text(v, decimal_mark())
+            (self.text(v, decimal_mark()), "")
         } else {
-            format!("{}{}{}", self.prefix, self.text(v, decimal_mark()), self.suffix)
+            (format!("{}{}", self.prefix, self.text(v, decimal_mark())), self.suffix)
         }
     }
 
@@ -447,6 +465,16 @@ pub fn written(v: f64, decimals: usize) -> String {
     fixed(v, decimals, decimal_mark())
 }
 
+/// A unit as it stands after its number: "100.0%", as After Effects writes it; a word
+/// (" px") keeps its gap.
+pub fn unit(unit: &str) -> &str {
+    if unit == " %" {
+        "%"
+    } else {
+        unit
+    }
+}
+
 /// The number typed into such a value, its unit left on or not: read as the
 /// panels read one.
 pub fn typed_value(text: &str) -> Option<f64> {
@@ -509,7 +537,7 @@ impl Part {
         match self {
             Part::Whole => spec.typed_text(v, mark),
             Part::Turns => format!("{:.0}", turns_and_degrees(v, spec.decimals).0),
-            Part::Degrees => fixed(turns_and_degrees(v, spec.decimals).1, spec.decimals, mark),
+            Part::Degrees => spec.typed_text(turns_and_degrees(v, spec.decimals).1, mark),
         }
     }
 
@@ -562,8 +590,13 @@ const TURNS: &str = "turns";
 const DEGREES: &str = "degrees";
 /// The room an angle's part typed into has at least, for its field.
 const FIELDS: [f32; 2] = [36.0, 44.0];
-/// The grey of an angle's "x" and "°".
-const UNIT: u32 = 0xA8A8A8;
+/// The grey of what is no number: a unit, an angle's "x" and "°", the comma between two values.
+pub const UNIT: u32 = 0xA8A8A8;
+
+/// That grey, where the number can be changed or not.
+pub fn unit_ink(enabled: bool) -> Color32 {
+    hex(if enabled { UNIT } else { 0x555555 })
+}
 
 /// The width `value` is written in.
 pub fn text_width(ui: &egui::Ui, value: f64, spec: &Num) -> f32 {
@@ -571,7 +604,8 @@ pub fn text_width(ui: &egui::Ui, value: f64, spec: &Num) -> f32 {
     if spec.angle {
         spec.pieces(value, decimal_mark()).into_iter().map(wide).sum()
     } else {
-        wide(spec.whole(value))
+        let (number, unit) = spec.whole(value);
+        wide(number) + wide(unit.to_string())
     }
 }
 
@@ -651,7 +685,7 @@ fn angle_at(ui: &mut egui::Ui, rect: Rect, id: Id, value: &mut f64, spec: &Num) 
     let painter = ui.painter_at(rect);
     let enabled = ui.is_enabled();
     let pieces = spec.pieces(*value, mark);
-    let grey = hex(if enabled { UNIT } else { 0x555555 });
+    let grey = unit_ink(enabled);
     let mut x = start;
     for k in 0..2 {
         x += match lit[k] {
@@ -692,6 +726,58 @@ pub fn keep_escape(ctx: &egui::Context, raw: &mut egui::RawInput) {
     ctx.data_mut(|d| d.insert_temp(escaped(), taken));
 }
 
+/// Where the numbers of a frame stand, for Tab to go from one to the next.
+#[derive(Clone, Default)]
+struct Standing {
+    frame: u64,
+    now: Vec<Stand>,
+    /// Those of the frame before, all of them.
+    before: Vec<Stand>,
+}
+
+/// One of them: its field, its place, and the room of its panel.
+#[derive(Clone, Copy)]
+struct Stand {
+    typing: Id,
+    at: Pos2,
+    room: Rect,
+}
+
+fn standing() -> Id {
+    Id::unique("where the numbers stand")
+}
+
+/// The number that Tab went to, typed into from the next frame on.
+fn gone_to() -> Id {
+    Id::unique("the number Tab went to")
+}
+
+/// The number of `typing_id` stands in the middle of `hit` this frame.
+fn stands(ui: &egui::Ui, typing_id: Id, hit: Rect) {
+    let frame = ui.ctx().cumulative_frame_nr();
+    let room = ui.clip_rect();
+    ui.data_mut(|d| {
+        let all = d.get_temp_mut_or_default::<Standing>(standing());
+        if all.frame != frame {
+            all.before = std::mem::take(&mut all.now);
+            all.frame = frame;
+        }
+        all.now.push(Stand { typing: typing_id, at: hit.center(), room });
+    });
+}
+
+/// The number after that of `typing_id` (or `back`, before it) as its panel is read: along
+/// its line, then down.
+fn next_to(ui: &egui::Ui, typing_id: Id, back: bool) -> Option<Id> {
+    let all = ui.data(|d| d.get_temp::<Standing>(standing()))?;
+    let own = *all.before.iter().find(|s| s.typing == typing_id)?;
+    let mut panel: Vec<Stand> = all.before.into_iter().filter(|s| s.room == own.room && s.room.contains(s.at)).collect();
+    panel.sort_by(|a, b| a.at.y.round().total_cmp(&b.at.y.round()).then(a.at.x.total_cmp(&b.at.x)));
+    let at = panel.iter().position(|s| s.typing == typing_id)?;
+    let to = if back { at.checked_sub(1)? } else { at + 1 };
+    panel.get(to).map(|s| s.typing)
+}
+
 /// Press, drag and typing of `part` of a number: pressed on `hit`, typed into
 /// in `field`. With it, whether it is lit (under the pointer or dragged);
 /// `None` while it is typed into, its field being drawn.
@@ -699,6 +785,9 @@ fn press(ui: &mut egui::Ui, part: Part, hit: Rect, field: Rect, id: Id, value: &
     let mut edit = Edit::default();
     let typing_id = id.with("typing");
     let frame = ui.ctx().cumulative_frame_nr();
+    if ui.is_enabled() && !spec.spin {
+        stands(ui, typing_id, hit);
+    }
     if let Some(mut typing) = ui.data(|d| d.get_temp::<Typing>(typing_id)) {
         // Left behind (the panel showed something else meanwhile): forgotten.
         if frame.saturating_sub(typing.seen) <= 1 {
@@ -748,8 +837,12 @@ fn press(ui: &mut egui::Ui, part: Part, hit: Rect, field: Rect, id: Id, value: &
         edit.ended |= p.began;
         type_now = !p.moved;
     } else {
-        // Pressed and let go within one frame.
+        // Pressed and let go within one frame, or come to with Tab.
         type_now = enabled && response.clicked();
+        if enabled && ui.data(|d| d.get_temp::<(Id, u64)>(gone_to())).is_some_and(|(to, at)| to == typing_id && frame <= at + 1) {
+            ui.data_mut(|d| d.remove::<(Id, u64)>(gone_to()));
+            type_now = true;
+        }
     }
     if type_now {
         start_typing(ui, part, typing_id, *value, spec);
@@ -764,7 +857,8 @@ fn press(ui: &mut egui::Ui, part: Part, hit: Rect, field: Rect, id: Id, value: &
 }
 
 /// The field a number is typed into: Enter or a click elsewhere takes it,
-/// Escape puts the old value back.
+/// Tab too and goes on to the next (back with Shift), Escape puts the old
+/// value back.
 fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut f64, spec: &Num, mut typing: Typing) -> Edit {
     let mut edit = Edit::default();
     let field_id = typing_id.with("field");
@@ -786,11 +880,12 @@ fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut
         .margin(Margin::ZERO)
         .text_color(hex(if spec.dialog { 0xFFFFFF } else { 0x59A5FF }))
         .desired_width(rect.width())
+        .lock_focus(!spec.spin)
         .align(if spec.boxed || spec.centred { Align2::CENTER_CENTER } else { Align2::LEFT_CENTER });
-    // (A line of a phone's timeline is lower than what is touched there: the field would hang
-    // out of it, with what is typed under its middle.)
+    // (A line of the Timeline is lower than what is pressed elsewhere: the field would hang out
+    // of it, with what is typed under its middle.)
     let own = ui.spacing().interact_size.y;
-    if small::now() && own > rect.height() {
+    if own > rect.height() {
         ui.spacing_mut().interact_size.y = rect.height();
     }
     let response = ui.put(rect, field);
@@ -822,9 +917,15 @@ fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut
         }
     }
     let escape = ui.input(|i| i.key_pressed(Key::Escape)) || ui.data(|d| d.get_temp::<bool>(escaped())) == Some(true);
-    let over = !fresh && (escape || response.lost_focus() || response.clicked_elsewhere() || !response.has_focus());
+    let tab = ui.input(|i| (!spec.spin && i.key_pressed(Key::Tab) && !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt).then_some(i.modifiers.shift));
+    let over = !fresh && (escape || tab.is_some() || response.lost_focus() || response.clicked_elsewhere() || !response.has_focus());
     if over {
-        let to = if escape { Some(typing.before) } else { part.read(spec, &typing.text, typing.before, marks()).map(|v| spec.fit(v)) };
+        // (What it began with stands for the value it had, past the places written too.)
+        let to = if escape || typing.text == part.typed_text(spec, typing.before, decimal_mark()) {
+            Some(typing.before)
+        } else {
+            part.read(spec, &typing.text, typing.before, marks()).map(|v| spec.fit(v))
+        };
         if let Some(v) = to {
             set(v, &mut typing, &mut edit);
         }
@@ -834,6 +935,10 @@ fn type_in(ui: &mut egui::Ui, part: Part, rect: Rect, typing_id: Id, value: &mut
             d.remove::<Typing>(typing_id);
             d.remove::<u64>(typed_at());
         });
+        if let Some(to) = tab.filter(|_| !escape).and_then(|back| next_to(ui, typing_id, back)) {
+            let frame = ui.ctx().cumulative_frame_nr();
+            ui.data_mut(|d| d.insert_temp(gone_to(), (to, frame)));
+        }
         ui.ctx().request_repaint();
     } else {
         let frame = ui.ctx().cumulative_frame_nr();
@@ -996,16 +1101,24 @@ fn paint(ui: &egui::Ui, rect: Rect, value: f64, spec: &Num, lit: bool) {
     let painter = ui.painter_at(rect);
     let enabled = ui.is_enabled();
     let ink = ink(spec, enabled, lit);
-    let text = spec.whole(value);
+    let (number, unit) = spec.whole(value);
     if spec.boxed {
         boxed(ui, rect, lit);
-        let galley = painter.layout_no_wrap(text, spec.font(), ink);
-        painter.galley(rect.center() - galley.size() / 2.0, galley, ink);
-        value_bar(&painter, rect, value, spec, enabled);
+    }
+    let wide = text_width(ui, value, spec);
+    let left = if spec.boxed {
+        rect.center().x - wide / 2.0
+    } else if spec.centred {
+        (rect.center().x - wide / 2.0).max(rect.left())
     } else {
-        let galley = painter.layout_no_wrap(text, spec.font(), ink);
-        let left = if spec.centred { (rect.center().x - galley.size().x / 2.0).max(rect.left()) } else { rect.left() };
-        painter.galley(Pos2::new(left, rect.center().y - galley.size().y / 2.0), galley, ink);
+        rect.left()
+    };
+    let x = left + text_at(&painter, left, rect, &number, spec.font(), ink);
+    if !unit.is_empty() {
+        text_at(&painter, x, rect, unit, spec.font(), unit_ink(enabled));
+    }
+    if spec.boxed {
+        value_bar(&painter, rect, value, spec, enabled);
     }
 }
 
@@ -1144,7 +1257,7 @@ mod tests {
         // Typed into, each part has every place kept.
         assert_eq!(Part::Turns.typed_text(&a, 405.25, ','), "1");
         assert_eq!(Part::Degrees.typed_text(&a, 405.25, ','), "45,25");
-        assert_eq!(Part::Degrees.typed_text(&a, -45.0, ','), "-45,00");
+        assert_eq!(Part::Degrees.typed_text(&a, -45.0, ','), "-45,0", "no more noughts than are written");
         let marks = (',', '.');
         assert_eq!(Part::Turns.read(&a, "2", 405.25, marks), Some(765.25));
         assert_eq!(Part::Degrees.read(&a, "90,5", 405.25, marks), Some(450.5));
@@ -1313,6 +1426,74 @@ mod tests {
         let escape = Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
         assert!(frame(vec![escape], &mut value).0, "the dialog sees it too");
         assert_eq!(value, 25.0);
+    }
+
+    /// Tab takes what is typed and goes on to the next number of the panel, as it is read and
+    /// not as it is drawn, and with Shift to the one before. After the last there is none, and
+    /// another panel's is not gone to.
+    #[test]
+    fn tab_goes_from_number_to_number() {
+        let spec = Num::new(-1000.0, 1000.0).shown(1);
+        let mut bench = Bench::new();
+        let mut v = [1.0, 2.0, 3.0, 9.0];
+        // The second of a line, its first, one under them, and another panel's.
+        let places = [(60.0, 10.0), (10.0, 10.0), (10.0, 40.0), (210.0, 40.0)];
+        let mut frame = |events: Vec<Event>, v: &mut [f64; 4]| {
+            let mut typed = None;
+            bench.frame(events, |ui| {
+                for (k, (x, y)) in places.into_iter().enumerate() {
+                    let panel = if k == 3 { 200.0..=400.0 } else { 0.0..=190.0 };
+                    let id = Id::unique("n").with(k);
+                    ui.set_clip_rect(Rect::from_x_y_ranges(panel, 0.0..=300.0));
+                    number_at(ui, Rect::from_min_size(Pos2::new(x, y), Vec2::new(40.0, 18.0)), id, &mut v[k], &spec);
+                    if typing(ui, id) {
+                        typed = Some(k);
+                    }
+                }
+            });
+            typed
+        };
+        let tab = |modifiers| Event::Key { key: Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers };
+        frame(vec![moved(20.0, 19.0)], &mut v);
+        frame(vec![button(20.0, 19.0, true)], &mut v);
+        frame(vec![button(20.0, 19.0, false)], &mut v);
+        assert_eq!(frame(vec![], &mut v), Some(1));
+        frame(vec![], &mut v);
+        for (says, on, to) in [("5", Modifiers::NONE, Some(0)), ("6", Modifiers::NONE, Some(2)), ("7", Modifiers::SHIFT, Some(0)), ("8", Modifiers::NONE, Some(2)), ("9", Modifiers::NONE, None)] {
+            frame(vec![Event::Text(says.into())], &mut v);
+            frame(vec![Event::ModifiersChanged(on), tab(on)], &mut v);
+            frame(vec![Event::ModifiersChanged(Modifiers::NONE)], &mut v);
+            frame(vec![], &mut v);
+            assert_eq!(frame(vec![], &mut v), to, "after {says}");
+        }
+        assert_eq!(v, [8.0, 5.0, 9.0, 9.0]);
+    }
+
+    /// Clicked and left with nothing typed, a number is what it was, also past the places it
+    /// is written to; and what there is to type over has no more noughts than are written.
+    #[test]
+    fn a_number_left_as_it_was_is_not_rounded() {
+        let spec = Num::new(-1000.0, 1000.0).decimals(3).shown(1);
+        assert_eq!([540.0, 0.125, 2.5, 1.0 / 3.0].map(|v| spec.typed_text(v, '.')), ["540.0", "0.125", "2.5", "0.333"]);
+        assert_eq!(Num::new(0.0, 9.0).decimals(2).shown(0).typed_text(4.0, ','), "4");
+        let mut bench = Bench::new();
+        let key = |k: Key| Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        for over in [vec![key(Key::Enter)], vec![key(Key::Tab)], vec![moved(200.0, 200.0), button(200.0, 200.0, true)]] {
+            let mut value = 1.0 / 3.0;
+            let mut any = Edit::default();
+            let mut frame = |events: Vec<Event>| {
+                bench.frame(events, |ui| any.merge(number_at(ui, Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(96.0, 18.0)), Id::unique("n"), &mut value, &spec)));
+            };
+            frame(vec![moved(20.0, 19.0)]);
+            frame(vec![button(20.0, 19.0, true)]);
+            frame(vec![button(20.0, 19.0, false)]);
+            frame(vec![]);
+            frame(vec![]);
+            frame(over);
+            frame(vec![button(200.0, 200.0, false)]);
+            frame(vec![]);
+            assert_eq!((value, any), (1.0 / 3.0, Edit::default()));
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::modal::ShowModal as _;
 use std::sync::Arc;
 
 use eframe::egui;
+use wavy_core::orientation;
 use wavy_core::project::{new_id, slot, Color, Expression, Json, Layer, Property, Scene, PROPERTY_COUNT};
 
 use crate::app::State;
@@ -139,7 +140,11 @@ pub fn make(s: &mut State, layers: &[usize], how: &Settings) -> Result<usize, St
             if prop.keys.keys().is_empty() {
                 continue;
             }
-            let values: Vec<f64> = (0..needed).map(|p| prop.keyed_at(how.frames[p] - l.start)).collect();
+            let mut values: Vec<f64> = (0..needed).map(|p| l.keyed_at(prop_slot, how.frames[p] - l.start)).collect();
+            // From the first pose to each of the others an Orientation goes the shorter way.
+            if orientation::SLOTS.contains(&prop_slot) {
+                values = values.iter().map(|&v| values[0] + orientation::shortest(values[0], v)).collect();
+            }
             let low = values.iter().copied().fold(f64::INFINITY, f64::min);
             let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             if high - low <= 1e-9 * high.abs().max(1.0) {
@@ -419,5 +424,20 @@ mod tests {
         // A second pad takes a name of its own.
         s.undo();
         assert_eq!(s.scene.layers.len(), 1);
+
+        // Between poses either side of nought an Orientation does not go all the way round.
+        s.change(|scene| {
+            let l = Arc::make_mut(&mut scene.layers[0]);
+            l.three_d = true;
+            for p in [slot::POSITION_X, slot::OPACITY] {
+                l.p[p].keys.edit(|k| k.clear());
+            }
+            for (frame, value) in [(0.0, 350.0), (10.0, 10.0), (20.0, 330.0), (30.0, 350.0), (40.0, 350.0)] {
+                l.p[slot::ORIENTATION_Y].keys.edit(|k| k.push(Key { frame, value, ..Key::default() }));
+            }
+        });
+        assert_eq!(make(&mut s, &[0], &how), Ok(1));
+        let away = |s: &State, knob_x: f64, angle: f64| orientation::shortest(angle, posed(s, knob_x, slot::ORIENTATION_Y as i32)).abs();
+        assert!(away(&s, 0.0, 350.0) < 1e-6 && away(&s, -100.0, 10.0) < 1e-6 && away(&s, -50.0, 0.0) < 1e-6 && away(&s, 50.0, 340.0) < 1e-6);
     }
 }

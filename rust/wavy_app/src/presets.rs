@@ -54,9 +54,9 @@ fn file_of(name: &str) -> PathBuf {
 }
 
 /// How a transform follows the layer it is given to: 1 moved by as much
-/// (Position, Rotation), 2 grown in proportion (Scale, Opacity), 0 as kept.
+/// (Position, Rotation, Orientation), 2 grown in proportion (Scale, Opacity), 0 as kept.
 fn follows(p: usize) -> i32 {
-    if [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z, slot::ROTATION, slot::ROTATION_X, slot::ROTATION_Y].contains(&p) {
+    if [slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z, slot::ROTATION, slot::ROTATION_X, slot::ROTATION_Y].contains(&p) || wavy_core::orientation::SLOTS.contains(&p) {
         1
     } else if [slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z, slot::OPACITY].contains(&p) {
         2
@@ -359,14 +359,16 @@ pub fn apply(s: &mut State, preset: &Preset) -> usize {
             out
         };
         let mut changed = false;
-        for &p in &preset.properties {
+        // Where the layer is, before any of it is changed.
+        let stands: Vec<f64> = preset.properties.iter().map(|&p| l.keyed_at(p, from)).collect();
+        for (&p, now) in preset.properties.iter().zip(stands) {
             let source = &preset.carrier.p[p];
             let target = &mut l.p[p];
             let made = placed(source);
             let how = if preset.position == "absolute" { 0 } else { follows(p) };
             let mut keys = made.keys.keys().to_vec();
             if how != 0 && !keys.is_empty() {
-                let (now, was) = (target.keyed_at(from), source.keyed_at(rest));
+                let was = preset.carrier.keyed_at(p, rest);
                 if how == 1 {
                     for k in &mut keys {
                         k.value += now - was;
@@ -820,6 +822,22 @@ mod tests {
         assert_eq!(keys_of(&s.scene.layers[1].p[0]), "45:50 65:250");
         assert_eq!(keys_of(&s.scene.layers[1].p[4]), "40:0 60:90");
         assert!(edit::effect_present(&s.scene.layers[1], "Glow"));
+
+        // An Orientation goes on from how the layer is turned already, and the shorter way.
+        let mut turning = picture("Turning");
+        turning.three_d = true;
+        for p in wavy_core::orientation::SLOTS {
+            turning.p[p].keys = KeyList::from_keys(&[key(0.0, 0.0), key(20.0, 0.0)]);
+        }
+        turning.p[slot::ORIENTATION_Y].keys = KeyList::from_keys(&[key(0.0, 350.0), key(20.0, 10.0)]);
+        let mut turned = picture("Turned");
+        (turned.three_d, turned.p[slot::ORIENTATION_Y].base) = (true, 100.0);
+        let mut t = fresh(vec![turning, turned]);
+        pick(&mut t, 0);
+        save(&mut t, "My Turn", "start", true, false).expect("written");
+        pick(&mut t, 1);
+        assert_eq!(apply(&mut t, &named("My Turn")), 1);
+        assert_eq!(keys_of(&t.scene.layers[1].p[slot::ORIENTATION_Y]), "10:100 30:120");
         pick(&mut s, 2);
         assert_eq!(apply(&mut s, &named("Wiggle")), 1);
         let l = &s.scene.layers[2];

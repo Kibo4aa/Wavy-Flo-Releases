@@ -68,17 +68,17 @@ fn each_effect_has_its_heading_and_its_settings_under_it() {
     keyed(&mut s, "Drop Shadow/distance", &[(0.0, 5.0)]);
     let label = |effect: &str, id: &str| settings::find(effect, id).expect("a setting").label;
     let (colour, distance) = (label("Drop Shadow", "color"), label("Drop Shadow", "distance"));
-    assert_eq!(effect_rows(&mut s), ["# Glow", "Effect Opacity x1 @98", "# Drop Shadow", &format!("{colour} x4 @98"), &format!("{distance} x1 @98")]);
+    assert_eq!(effect_rows(&mut s), ["# Glow", "Effect Opacity x1 @132", "# Drop Shadow", &format!("{colour} x4 @132"), &format!("{distance} x1 @132")]);
     // Folded, its rows go and come back.
     let li = s.chosen.expect("chosen");
     crate::timelinerows::toggle_effect_open(Arc::make_mut(&mut s.scene.layers[li]), "Drop Shadow");
-    assert_eq!(effect_rows(&mut s), ["# Glow", "Effect Opacity x1 @98", "# Drop Shadow"]);
+    assert_eq!(effect_rows(&mut s), ["# Glow", "Effect Opacity x1 @132", "# Drop Shadow"]);
     crate::timelinerows::toggle_effect_open(Arc::make_mut(&mut s.scene.layers[li]), "Drop Shadow");
     assert!(chosen(&s).extra.get("foldedEffects").is_none(), "nothing kept where nothing is folded");
     // The rows know how their numbers are written.
     let l = chosen(&s);
     let of = |id: &str| crate::timelinerows::written_as(l, l.find_extra(&Wtf8::from(id)).expect("there")).expect("known");
-    assert_eq!(of("Glow/@opacity").unit, " %");
+    assert_eq!(of("Glow/@opacity").unit, "%");
     assert_eq!(of("Glow/@opacity").range, Some((0.0, 100.0)));
     assert_eq!(of("Drop Shadow/distance").unit, " px");
 }
@@ -155,7 +155,7 @@ fn an_effect_put_on_again_is_another() {
     let l = chosen(&s);
     let at = l.find_extra(&Wtf8::from("Glow#2/radius")).expect("there");
     assert_eq!(crate::timelinerows::property_name(l, at), format!("Glow 2 {label}"));
-    assert_eq!(effect_rows(&mut s), ["# Glow", "# Glow#2", &format!("{label} x1 @98")]);
+    assert_eq!(effect_rows(&mut s), ["# Glow", "# Glow#2", &format!("{label} x1 @132")]);
     crate::effects::reset(&mut s, li, "Glow#2");
     assert_eq!((strength(&s, "Glow#2"), s.scene.layers[li].glow, chosen(&s).extra_curve_ids.len()), (Some(0.0), 30.0, 0));
     crate::effects::delete(&mut s, li, "Glow#2");

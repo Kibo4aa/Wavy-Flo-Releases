@@ -9,8 +9,9 @@ use std::sync::Arc;
 use eframe::egui::{self, Pos2, Stroke, Vec2};
 use wavy_core::keys::{self, Ease, Key};
 use wavy_core::keyframes::Point;
+use wavy_core::orientation;
 use wavy_core::project::frame::Frames;
-use wavy_core::project::{slot, AdditionalTransform, Json, Layer, Object, Scene, PROPERTY_COUNT};
+use wavy_core::project::{slot, Json, Layer, Object, Scene, Whole, PROPERTY_COUNT};
 
 use crate::app::State;
 use crate::theme;
@@ -32,63 +33,15 @@ fn property_count(l: &Layer) -> usize {
 // ---- Properties keyed as one -------------------------------------------------------
 
 fn transform_group(p: usize) -> usize {
-    match p {
-        slot::POSITION_X | slot::POSITION_Y | slot::POSITION_Z => slot::POSITION_X,
-        slot::SCALE_X | slot::SCALE_Y | slot::SCALE_Z => slot::SCALE_X,
-        slot::ROTATION | slot::ROTATION_X | slot::ROTATION_Y => slot::ROTATION,
-        slot::ANCHOR_X | slot::ANCHOR_Y | slot::ANCHOR_Z => slot::ANCHOR_X,
-        _ => p,
-    }
-}
-
-/// The slot of an Additional Transform's part ("PositionX"), if it has it.
-fn part_slot(l: &Layer, at: &AdditionalTransform, part: &str) -> Option<usize> {
-    l.find_extra(&wavy_core::project::transform_curve(&at.id, part))
+    crate::timelinerows::group_of(p)
 }
 
 /// lockedScaleAxes: the scale axes locked together with `p`, else `p` alone.
 pub(crate) fn locked_axes(l: &Layer, p: usize) -> Vec<usize> {
-    for at in &l.additional_transforms {
-        let [x, y, z] = ["ScaleX", "ScaleY", "ScaleZ"].map(|part| part_slot(l, at, part));
-        if !at.separate_scale && at.lock_scale && (x == Some(p) || y == Some(p) || (l.three_d && z == Some(p))) {
-            return [x, y, z.filter(|_| l.three_d)].into_iter().flatten().collect();
-        }
+    match l.dimension(p).filter(|d| d.whole == Whole::Scale) {
+        Some(d) if d.stacked.map_or(l.lock_scale, |k| l.additional_transforms[k].lock_scale) => l.dimensions_with(p),
+        _ => vec![p],
     }
-    if !l.separate_scale && l.lock_scale {
-        if l.three_d && matches!(p, slot::SCALE_X | slot::SCALE_Y | slot::SCALE_Z) {
-            return vec![slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z];
-        }
-        if !l.three_d && matches!(p, slot::SCALE_X | slot::SCALE_Y) {
-            return vec![slot::SCALE_X, slot::SCALE_Y];
-        }
-    }
-    vec![p]
-}
-
-/// The axes of an Additional Transform keyed with `p`, if it is one of its.
-fn stacked_axes(l: &Layer, p: usize) -> Option<Vec<usize>> {
-    for at in &l.additional_transforms {
-        let three = l.three_d;
-        let group = |names: [&str; 3]| -> Option<[Option<usize>; 3]> {
-            let found = names.map(|n| part_slot(l, at, n));
-            (found[0] == Some(p) || found[1] == Some(p) || (three && found[2] == Some(p))).then_some(found)
-        };
-        let axes = if let Some(a) = group(["AnchorX", "AnchorY", "AnchorZ"]) {
-            (!at.separate_anchor).then_some([a[0], a[1], a[2].filter(|_| three)])
-        } else if let Some(a) = group(["PositionX", "PositionY", "PositionZ"]) {
-            (!at.separate_position).then_some([a[0], a[1], a[2].filter(|_| three)])
-        } else if let Some(a) = group(["ScaleX", "ScaleY", "ScaleZ"]) {
-            (!at.separate_scale).then_some([a[0], a[1], a[2].filter(|_| three)])
-        } else {
-            let turn = ["RotationX", "RotationY", "Rotation"].map(|n| part_slot(l, at, n));
-            (three && turn.contains(&Some(p)) && !at.separate_rotation).then_some(turn)
-        };
-        let axes: Vec<usize> = axes.into_iter().flatten().flatten().collect();
-        if !axes.is_empty() {
-            return Some(axes);
-        }
-    }
-    None
 }
 
 /// A keyed point's axes, a keyed colour's channels: one control, keyed together.
@@ -96,29 +49,14 @@ fn point_axes(l: &Layer, p: usize) -> Option<Vec<usize>> {
     wavy_core::project::parts::of(l, p).map(|parts| parts.curves().to_vec())
 }
 
-/// pairedDimensionAxes: the properties edited together with `p`.
+/// pairedDimensionAxes: the properties edited together with `p`. (Not the rotations of a layer
+/// in depth: each has its own row and keys.)
 pub fn paired(l: &Layer, p: usize) -> Vec<usize> {
     let locked = locked_axes(l, p);
     if locked.len() > 1 {
         return locked;
     }
-    if p >= PROPERTY_COUNT {
-        if let Some(axes) = point_axes(l, p).or_else(|| stacked_axes(l, p)) {
-            return axes;
-        }
-    }
-    let (separate, axes): (bool, Vec<usize>) = match transform_group(p) {
-        slot::POSITION_X => (l.separate_position, if l.three_d { vec![slot::POSITION_X, slot::POSITION_Y, slot::POSITION_Z] } else { vec![slot::POSITION_X, slot::POSITION_Y] }),
-        slot::SCALE_X => (l.separate_scale, if l.three_d { vec![slot::SCALE_X, slot::SCALE_Y, slot::SCALE_Z] } else { vec![slot::SCALE_X, slot::SCALE_Y] }),
-        slot::ROTATION => (l.separate_rotation, if l.three_d { vec![slot::ROTATION_X, slot::ROTATION_Y, slot::ROTATION] } else { vec![slot::ROTATION] }),
-        slot::ANCHOR_X => (l.separate_anchor, if l.three_d { vec![slot::ANCHOR_X, slot::ANCHOR_Y, slot::ANCHOR_Z] } else { vec![slot::ANCHOR_X, slot::ANCHOR_Y] }),
-        _ => (true, vec![p]),
-    };
-    if separate || !axes.contains(&p) {
-        vec![p]
-    } else {
-        axes
-    }
+    point_axes(l, p).unwrap_or_else(|| l.dimensions_with(p))
 }
 
 pub(crate) fn key_at(l: &Layer, p: usize, frame: f64) -> Option<usize> {
@@ -430,8 +368,15 @@ pub fn stagger(s: &mut State, step: f64, order: usize) {
 pub fn even_speed(s: &mut State) {
     let mut picked: BTreeMap<(usize, usize), Vec<f64>> = BTreeMap::new();
     for &(li, p, k) in &s.keys {
-        let Some(key) = s.scene.layers.get(li).and_then(|l| l.at(p)).and_then(|c| c.keys.keys().get(k)) else { continue };
-        let group = if transform_group(p) == slot::POSITION_X { slot::POSITION_X } else { p };
+        let Some(l) = s.scene.layers.get(li) else { continue };
+        let Some(key) = l.at(p).and_then(|c| c.keys.keys().get(k)) else { continue };
+        let group = if transform_group(p) == slot::POSITION_X {
+            slot::POSITION_X
+        } else if orientation::is_angle(l, p) {
+            l.dimensions_with(p)[0]
+        } else {
+            p
+        };
         picked.entry((li, group)).or_default().push(key.frame);
     }
     let mut moves: Vec<(usize, Vec<usize>, Vec<f64>, Vec<f64>)> = Vec::new();
@@ -451,9 +396,12 @@ pub fn even_speed(s: &mut State) {
                 } else {
                     vec![slot::POSITION_X, slot::POSITION_Y]
                 }
+            } else if orientation::is_angle(l, group) {
+                l.dimensions_with(group)
             } else {
                 vec![group]
             };
+            let turned = axes.len() == 3 && group != slot::POSITION_X;
             let (first, last) = (frames[0], frames[frames.len() - 1]);
             // Every keyframe between must be one of them, none only timing.
             let clear = axes.iter().all(|&a| {
@@ -469,6 +417,8 @@ pub fn even_speed(s: &mut State) {
                 if group == slot::POSITION_X {
                     let (x, y) = frames_of.local_position(li, f);
                     [x, y, if l.three_d { frames_of.value(li, slot::POSITION_Z as i32, f) } else { 0.0 }]
+                } else if turned {
+                    [0, 1, 2].map(|d| frames_of.value(li, axes[d] as i32, f))
                 } else {
                     [frames_of.value(li, group as i32, f), 0.0, 0.0]
                 }
@@ -479,7 +429,7 @@ pub fn even_speed(s: &mut State) {
                 let mut was = where_at(frames[i]);
                 for step in 1..=64 {
                     let now = where_at(frames[i] + (frames[i + 1] - frames[i]) * f64::from(step) / 64.0);
-                    length += ((now[0] - was[0]).powi(2) + (now[1] - was[1]).powi(2) + (now[2] - was[2]).powi(2)).sqrt();
+                    length += if turned { orientation::apart(was, now) } else { ((now[0] - was[0]).powi(2) + (now[1] - was[1]).powi(2) + (now[2] - was[2]).powi(2)).sqrt() };
                     was = now;
                 }
                 reach.push(reach[i] + length);
@@ -535,10 +485,7 @@ pub fn even_speed(s: &mut State) {
 pub fn exponential_scale(s: &mut State) {
     let mut groups: BTreeMap<(usize, usize), (Vec<usize>, Vec<f64>)> = BTreeMap::new();
     for &(li, p, k) in &s.keys {
-        if transform_group(p) != slot::SCALE_X {
-            continue;
-        }
-        let Some(l) = s.scene.layers.get(li) else { continue };
+        let Some(l) = s.scene.layers.get(li).filter(|l| l.dimension(p).is_some_and(|d| d.whole == Whole::Scale)) else { continue };
         let Some(key) = l.at(p).and_then(|c| c.keys.keys().get(k)) else { continue };
         let axes = paired(l, p);
         let group = groups.entry((li, *axes.iter().min().unwrap_or(&p))).or_insert_with(|| (axes.clone(), Vec::new()));
@@ -1691,7 +1638,7 @@ pub fn open_interpolation(s: &mut State) {
 
 /// What a property's speed is counted in.
 pub(crate) fn speed_unit(property: usize, place: bool) -> &'static str {
-    let turn = property < PROPERTY_COUNT && transform_group(property) == slot::ROTATION;
+    let turn = property < PROPERTY_COUNT && matches!(transform_group(property), slot::ROTATION | slot::ORIENTATION_X);
     if place || is_place(property) {
         " px/s"
     } else if percent(property) {
@@ -1894,6 +1841,28 @@ mod tests {
         l.p[slot::OPACITY].keys = wavy_core::project::KeyList::from_keys(&values.iter().map(|&(frame, value)| Key { frame, value, ..Key::default() }).collect::<Vec<_>>());
         scene.layers.push(Arc::new(l));
         scene
+    }
+
+    /// Even Speed over an Orientation: as many degrees in every frame, its three angles' keys
+    /// together. What its speed is counted in is degrees too.
+    #[test]
+    fn an_orientation_is_evened_out_as_one_turn() {
+        let mut s = State::for_tests();
+        let mut l = Layer::new();
+        l.three_d = true;
+        for (p, values) in orientation::SLOTS.into_iter().zip([[0.0, 0.0, 0.0], [350.0, 80.0, 90.0], [0.0, 0.0, 0.0]]) {
+            l.p[p].keys = wavy_core::project::KeyList::from_keys(&[0.0, 10.0, 30.0].into_iter().zip(values).map(|(frame, value)| Key { frame, value, ..Key::default() }).collect::<Vec<_>>());
+        }
+        s.scene.layers = vec![Arc::new(l)];
+        s.keys = expand_paired(&s.scene, &[(0, slot::ORIENTATION_Y, 0), (0, slot::ORIENTATION_Y, 1), (0, slot::ORIENTATION_Y, 2)].into());
+        assert_eq!(s.keys.len(), 9);
+        even_speed(&mut s);
+        for p in orientation::SLOTS {
+            let frames: Vec<i64> = s.scene.layers[0].p[p].keys.keys().iter().map(|k| (k.frame * 1000.0).round() as i64).collect();
+            assert_eq!(frames, [0, 27000, 30000], "{}", s.status);
+        }
+        assert!((s.scene.layers[0].keyed_at(slot::ORIENTATION_Y, 27.0) - 80.0).abs() < 1e-6);
+        assert_eq!(speed_unit(slot::ORIENTATION_Z, false), "\u{b0}/s");
     }
 
     #[test]

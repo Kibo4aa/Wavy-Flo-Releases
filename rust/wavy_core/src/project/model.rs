@@ -326,7 +326,11 @@ pub mod slot {
     /// How much softer a light's shadows get for every unit they fall farther
     /// behind what throws them, in percent.
     pub const LIGHT_SHADOW_DIFFUSION: usize = 79;
-    pub const COUNT: usize = 80;
+    // How a layer in depth stands turned besides its rotations (orientation.rs).
+    pub const ORIENTATION_X: usize = 80;
+    pub const ORIENTATION_Y: usize = 81;
+    pub const ORIENTATION_Z: usize = 82;
+    pub const COUNT: usize = 83;
 }
 
 pub const PROPERTY_COUNT: usize = slot::COUNT;
@@ -361,7 +365,31 @@ pub const PROPERTY_NAMES: [&str; PROPERTY_COUNT] = [
     "Intensity", "Cone Angle", "Cone Feather", "Radius", "Falloff Distance", "Aim X", "Aim Y", "Aim Z", "Shine", "Gloss",
     "Shadow Darkness", "Shadow Softness", "Wiggle Size", "Wiggle Detail", "Wiggle Speed", "Wiggle Seed", "Taper Start",
     "Taper End", "Start Width", "End Width", "Start Ease", "End Ease", "Audio Levels", "Shadow Diffusion",
+    "Orientation X", "Orientation Y", "Orientation Z",
 ];
+
+/// What property `p` of `l`, one of its own, is called: a transform's dimension as After Effects
+/// calls one on a row of its own.
+pub fn name_of(l: &Layer, p: usize) -> &'static str {
+    match p {
+        slot::ANCHOR_X => "X Anchor Point",
+        slot::ANCHOR_Y => "Y Anchor Point",
+        slot::ANCHOR_Z => "Z Anchor Point",
+        slot::POSITION_X => "X Position",
+        slot::POSITION_Y => "Y Position",
+        slot::POSITION_Z => "Z Position",
+        slot::SCALE_X => "X Scale",
+        slot::SCALE_Y => "Y Scale",
+        slot::SCALE_Z => "Z Scale",
+        slot::ROTATION_X => "X Rotation",
+        slot::ROTATION_Y => "Y Rotation",
+        slot::ROTATION if l.three_d => "Z Rotation",
+        slot::ORIENTATION_X => "X Orientation",
+        slot::ORIENTATION_Y => "Y Orientation",
+        slot::ORIENTATION_Z => "Z Orientation",
+        _ => PROPERTY_NAMES[p],
+    }
+}
 
 /// The properties' keys in a project file (engine.cpp's propKeys).
 pub const PROPERTY_KEYS: [&str; PROPERTY_COUNT] = [
@@ -377,7 +405,7 @@ pub const PROPERTY_KEYS: [&str; PROPERTY_COUNT] = [
     "surfaceShine", "surfaceGloss", "lightShadowDarkness", "lightShadowSoftness",
     "shapeWiggleSize", "shapeWiggleDetail", "shapeWiggleSpeed", "shapeWiggleSeed", "shapeTaperStartLength",
     "shapeTaperEndLength", "shapeTaperStartWidth", "shapeTaperEndWidth", "shapeTaperStartEase", "shapeTaperEndEase",
-    "audioLevels", "lightShadowDiffusion",
+    "audioLevels", "lightShadowDiffusion", "orientationX", "orientationY", "orientationZ",
 ];
 
 /// The blend modes a layer can have, by the name a project keeps and the
@@ -451,6 +479,8 @@ pub struct AdditionalTransform {
     pub expanded: bool,
     pub separate_position: bool,
     pub separate_scale: bool,
+    /// Kept for the file alone, where the Qt program looks: here each rotation of a layer in
+    /// depth always has its own row and keys.
     pub separate_rotation: bool,
     pub separate_anchor: bool,
     pub lock_scale: bool,
@@ -543,6 +573,7 @@ pub struct Layer {
     pub masks_expanded: bool,
     pub folded_text_animations: Vec<Wtf8>,
     pub separate_anchor: bool,
+    /// As [`AdditionalTransform::separate_rotation`], for the file alone.
     pub separate_rotation: bool,
     pub transform_filter: i32,
     /// Shown besides it: what the reveal keys added with Shift. Not saved.

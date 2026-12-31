@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use crate::json::{self, Doc, NONE};
+use crate::orientation;
 
 use super::color::Color;
 use super::model::*;
@@ -181,7 +182,7 @@ fn read_curve(j: V, into: &mut Property) -> bool {
 /// The keys of a layer this version reads or writes: any other is kept as
 /// it came and written back, so a project from a newer Wavy-Flo loses
 /// nothing by being opened and saved here.
-const LAYER_KEYS: [&str; 131] = ["acceptsLights", "additionalTransforms", "align", "anchorX", "anchorY", "appliedEffects", "audioEnabled", "blendMode", "blur", "blurLevel", "bold", "capitals", "castsShadows", "characterAnimation", "color", "contentsExpanded", "copies", "curve", "dofEnabled", "duration", "effectOrder", "effects", "effectsExpanded", "enabled", "expanded", "extraCurves", "extrudeExpanded", "fStop", "fauxBold", "fauxItalic", "fillColor", "floatImage", "focalLength", "focusDistance", "foldedTextAnimations", "fontFamily", "fontSize", "fontStyle", "fontWeight", "frameBlend", "glow", "groupBox", "groupExpanded", "groupFitted", "groupId", "hiddenEffects", "id", "imageData", "isolated", "join", "labelColor", "leading", "lens", "lightExpanded", "lightFalloff", "lightKind", "lightShadows", "lineHeight", "lockScale", "locked", "mainTransform", "masks", "masksExpanded", "mode", "motionBlur", "name", "namedByHand", "offset", "paragraphWidth", "parentBind", "parentBind3D", "parentId", "particles", "particlesExpanded", "particlesOn", "path", "pathExpanded", "pendingVideoDuration", "positionX", "positionY", "positionZ", "properties", "repeater", "richHtml", "rotation", "scale", "scaleLocked", "scaleRatio", "scaleX", "scaleY", "separateAnchor", "separatePosition", "separateRotation", "separateScale", "shadow", "shapeClosed", "shapeFill", "shapeKind", "shapePoints", "shapeStrokeCap", "sharesMainView", "sourceDurationMs", "sourceOffsetMs", "spiral", "startFrame", "strokeColor", "strokeMode", "strokeWidth", "structureId", "surfaceEffects", "surfaceExpanded", "text", "textAlign", "textAnimationExpanded", "textColor", "textStrokeOnly", "textStrokes", "threeD", "timeRemapOn", "trackMatteId", "trackMatteInverted", "tracking", "tracks", "transformExpanded", "type", "videoData", "visible", "width", "x", "y", "z"];
+const LAYER_KEYS: [&str; 132] = ["acceptsLights", "additionalTransforms", "align", "anchorX", "anchorY", "appliedEffects", "audioEnabled", "blendMode", "blur", "blurLevel", "bold", "capitals", "castsShadows", "characterAnimation", "color", "contentsExpanded", "copies", "curve", "dofEnabled", "duration", "effectOrder", "effects", "effectsExpanded", "enabled", "expanded", "extraCurves", "extrudeExpanded", "fStop", "fauxBold", "fauxItalic", "fillColor", "floatImage", "focalLength", "focusDistance", "foldedTextAnimations", "fontFamily", "fontSize", "fontStyle", "fontWeight", "frameBlend", "glow", "groupBox", "groupExpanded", "groupFitted", "groupId", "hiddenEffects", "id", "imageData", "isolated", "join", "labelColor", "leading", "lens", "lightExpanded", "lightFalloff", "lightKind", "lightShadows", "lineHeight", "lockScale", "locked", "mainTransform", "masks", "masksExpanded", "mode", "motionBlur", "name", "namedByHand", "offset", "orientation", "paragraphWidth", "parentBind", "parentBind3D", "parentId", "particles", "particlesExpanded", "particlesOn", "path", "pathExpanded", "pendingVideoDuration", "positionX", "positionY", "positionZ", "properties", "repeater", "richHtml", "rotation", "scale", "scaleLocked", "scaleRatio", "scaleX", "scaleY", "separateAnchor", "separatePosition", "separateRotation", "separateScale", "shadow", "shapeClosed", "shapeFill", "shapeKind", "shapePoints", "shapeStrokeCap", "sharesMainView", "sourceDurationMs", "sourceOffsetMs", "spiral", "startFrame", "strokeColor", "strokeMode", "strokeWidth", "structureId", "surfaceEffects", "surfaceExpanded", "text", "textAlign", "textAnimationExpanded", "textColor", "textStrokeOnly", "textStrokes", "threeD", "timeRemapOn", "trackMatteId", "trackMatteInverted", "tracking", "tracks", "transformExpanded", "type", "videoData", "visible", "width", "x", "y", "z"];
 
 /// The same for the project's own, and its "composition".
 const PROJECT_KEYS: [&str; 15] = ["assets", "background", "composition", "exposure", "format", "frame", "layers", "linearLight", "markers", "motionBlur", "playRange", "pluginSettings", "renderQueue", "selected", "version"];
@@ -503,9 +504,13 @@ pub fn read_project(text: &[u8]) -> Result<Scene, String> {
                 }
             }
         }
-        let props = a.get("properties");
+        // (The Orientation is a member of its own: write.rs.)
+        let (props, turned) = (a.get("properties"), a.get("orientation"));
         for i in 0..PROPERTY_COUNT {
-            let p = props.get(PROPERTY_KEYS[i]);
+            let p = match orientation::SLOTS.iter().position(|&p| p == i) {
+                Some(angle) => turned.get(["x", "y", "z"][angle]),
+                None => props.get(PROPERTY_KEYS[i]),
+            };
             l.p[i].base = p.get("value").double(l.p[i].base);
             if !read_expression(p, &mut l.p[i]) {
                 return fail("An expression is too long");
@@ -560,6 +565,10 @@ pub fn read_project(text: &[u8]) -> Result<Scene, String> {
                 lock_scale: entry.get("lockScale").boolean(true),
             };
             l.remove_extra(&transform_curve(&at.id, "Opacity"));
+            // One from before Orientation, or that has never been turned by it (write.rs).
+            for angle in ["OrientationX", "OrientationY", "OrientationZ"] {
+                l.add_extra(&transform_curve(&at.id, angle), 0.0);
+            }
             l.additional_transforms.push(at);
         }
         // Projects made before Shape Layer stored every generator as a type

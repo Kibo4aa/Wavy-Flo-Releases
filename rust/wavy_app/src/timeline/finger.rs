@@ -755,15 +755,16 @@ mod tests {
     }
 
     /// Of a value with several numbers each is seen, none over another, in the little there is
-    /// for them under the name. An angle that has not gone round is without its turns, a unit
-    /// is told once. Typed into, one has the line to itself; pulled from side to side each is
-    /// itself, also where it goes round then.
+    /// for them under the name, a unit told once; each rotation has a row of its own. Typed
+    /// into, one has the line to itself; pulled from side to side each is itself, also where it
+    /// goes round then.
     #[test]
     fn a_phone_shows_every_number_of_a_value() {
         let _phone = small::Phone::new();
         let mark = params::decimal_mark();
         let written = |text: &str| text.replace('.', &mark.to_string());
-        let shown = [("Position", ["1920.0", "1080.0", "-1500.0"]), ("Scale", ["100.0", "50.0", "25.0 %"]), ("Rotation", ["45.0", "-90.0", "355.0"])];
+        let shown: [(&str, &[&str]); 6] =
+            [("Position", &["1920.0", "1080.0", "-1500.0"]), ("Scale", &["100.0", "50.0", "25.0", "%"]), ("Orientation", &["312.5", "\u{b0}", "270.0", "\u{b0}", "125.0", "\u{b0}"]), ("X Rotation", &["0", "+45.0"]), ("Y Rotation", &["0", "-90.0"]), ("Z Rotation", &["0", "+355.0"])];
         for (wide, graph) in [(PHONES[0], false), (PHONES[1], false), (PHONES[0], true)] {
             let mut w = Window::of(wide);
             w.s.timeline.graph = graph;
@@ -771,7 +772,7 @@ mod tests {
                 let l = Arc::make_mut(&mut scene.layers[0]);
                 (l.expanded, l.transform_expanded, l.contents_expanded) = (true, true, false);
                 (l.three_d, l.lock_scale) = (true, false);
-                let values = [(slot::POSITION_X, 1920.0), (slot::POSITION_Y, 1080.0), (slot::POSITION_Z, -1500.0), (slot::ROTATION_X, 45.0), (slot::ROTATION_Y, -90.0), (slot::ROTATION, 355.0), (slot::SCALE_X, 1.0), (slot::SCALE_Y, 0.5), (slot::SCALE_Z, 0.25)];
+                let values = [(slot::POSITION_X, 1920.0), (slot::POSITION_Y, 1080.0), (slot::POSITION_Z, -1500.0), (slot::ROTATION_X, 45.0), (slot::ROTATION_Y, -90.0), (slot::ROTATION, 355.0), (slot::SCALE_X, 1.0), (slot::SCALE_Y, 0.5), (slot::SCALE_Z, 0.25), (slot::ORIENTATION_X, 312.5), (slot::ORIENTATION_Y, -90.0), (slot::ORIENTATION_Z, 485.0)];
                 for (p, v) in values {
                     edit::set_property(scene, 0, p, 0.0, v);
                 }
@@ -783,9 +784,9 @@ mod tests {
                 let at = words.iter().find(|(word, _)| word == name).expect(name).1;
                 let mut end = 0.0;
                 let below = at.center().y..=at.top() + PROP();
-                for number in numbers.map(written) {
-                    let place = words.iter().find(|(word, r)| *word == number && below.contains(&r.center().y)).unwrap_or_else(|| panic!("{wide} {name}: no {number} in {words:?}")).1;
-                    assert!(place.left() > end && place.right() < right, "{wide} {name}: {number} at {place:?}, after {end}");
+                for number in numbers.iter().map(|n| written(n)) {
+                    let place = words.iter().find(|(word, r)| *word == number && below.contains(&r.center().y) && r.left() > end - 0.5).unwrap_or_else(|| panic!("{wide} {name}: no {number} in {words:?}")).1;
+                    assert!(place.left() > end - 0.5 && place.right() < right, "{wide} {name}: {number} at {place:?}, after {end}");
                     end = place.right();
                 }
             }
@@ -794,7 +795,7 @@ mod tests {
             let depth = place(&mut w, &written("-1500.0")).expect("the depth");
             w.drag(depth.center(), &[]);
             assert!(place(&mut w, &written("1920.0")).is_none() && place(&mut w, &written("1080.0")).is_none());
-            let typed = place(&mut w, &written("-1500.000")).expect("what is typed over");
+            let typed = place(&mut w, &written("-1500.0")).expect("what is typed over");
             assert!((typed.center().y - depth.center().y).abs() < 1.1 && typed.right() < right, "{typed:?} for {depth:?}");
             let enter = |pressed| Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
             w.frame(vec![Event::Text("250".into())]);
@@ -802,13 +803,13 @@ mod tests {
             w.frame(vec![enter(false)]);
             assert_eq!([slot::POSITION_X, slot::POSITION_Z].map(|p| w.s.scene.layers[0].p[p].keyed_at(0.0)), [1920.0, 250.0]);
             assert!(place(&mut w, &written("1920.0")).is_some() && place(&mut w, &written("250.0")).is_some());
-            // The last one pulled on past a turn, and then its turns down to none again.
+            // An angle pulled on past a turn, and then its turns down to none again.
             let pull = |w: &mut Window, number: &str, by: f32| {
                 let at = w.shown(Vec::new(), 400.0).into_iter().find(|(word, _)| *word == number).unwrap_or_else(|| panic!("no {number}")).1.center();
                 w.drag(at, &[at + Vec2::new(by / 2.0, 0.0), at + Vec2::new(by, 0.0)]);
             };
             let steps = w.s.history.steps().0;
-            pull(&mut w, &written("355.0"), 30.0);
+            pull(&mut w, &written("+355.0"), 30.0);
             let turned = w.s.scene.layers[0].p[slot::ROTATION].keyed_at(0.0);
             assert!((361.0..=385.0).contains(&turned), "{turned}");
             pull(&mut w, "1", -12.0);

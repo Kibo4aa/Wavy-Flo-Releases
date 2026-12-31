@@ -1,6 +1,6 @@
 [package]
 name = "wavy_touch"
-version = "0.57.0"
+version = "0.58.0"
 edition = "2021"
 description = "Wavy-Flo on an iPad and an iPhone: the desktop's own source (wavy_app), with what those systems have in place of a computer's window"
 publish = false

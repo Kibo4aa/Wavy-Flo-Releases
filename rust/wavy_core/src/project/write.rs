@@ -4,6 +4,7 @@
 //! .wavyflo and compact for the tools.
 
 use crate::json::{self, Doc};
+use crate::orientation;
 
 use super::model::*;
 use super::text::Wtf8;
@@ -83,6 +84,12 @@ impl<'d> Members<'d> {
     }
 }
 
+/// How many of the properties are written in "properties": all before the Orientation. That is
+/// a member of its own, and only of a layer that has been turned by it: one that has not is
+/// saved as it always was, and a Wavy-Flo from before it keeps the member as it came, where
+/// it would have dropped one out of "properties".
+const TOGETHER: usize = slot::ORIENTATION_X;
+
 /// The keys every property's object has, made once for the document: an
 /// object takes its key nodes by value, so one node serves them all.
 struct PropertyKeys {
@@ -90,12 +97,12 @@ struct PropertyKeys {
     keyframes: u32,
     expression: u32,
     expression_on: u32,
-    names: [u32; PROPERTY_COUNT],
+    names: [u32; TOGETHER],
 }
 
 impl PropertyKeys {
     fn new(doc: &mut Doc) -> PropertyKeys {
-        let mut names = [0u32; PROPERTY_COUNT];
+        let mut names = [0u32; TOGETHER];
         for (n, key) in names.iter_mut().zip(PROPERTY_KEYS) {
             *n = doc.make_string_latin1(key.as_bytes());
         }
@@ -128,12 +135,26 @@ fn property(doc: &mut Doc, p: &Property, keys: &PropertyKeys) -> u32 {
     doc.make_object(&entries[..n])
 }
 
+/// Whether an angle of an Orientation is as a new layer has it.
+fn at_rest(p: &Property) -> bool {
+    p.base == 0.0 && p.keys.is_empty() && p.expression.is_empty()
+}
+
 fn layer(doc: &mut Doc, l: &Layer, compact: bool, keys: &PropertyKeys) -> u32 {
-    let mut properties = [(0u32, 0u32); PROPERTY_COUNT];
-    for (i, p) in l.p.iter().enumerate().take(PROPERTY_COUNT) {
+    let mut properties = [(0u32, 0u32); TOGETHER];
+    for (i, p) in l.p.iter().enumerate().take(TOGETHER) {
         properties[i] = (keys.names[i], property(doc, p, keys));
     }
     let properties = doc.make_object(&properties);
+    let turned = orientation::SLOTS.iter().any(|&p| !at_rest(&l.p[p]));
+    let orientation = turned.then(|| {
+        let angles = orientation::SLOTS.map(|p| property(doc, &l.p[p], keys));
+        let mut m = Members::new(doc, compact);
+        for (name, angle) in ["x", "y", "z"].into_iter().zip(angles) {
+            m.put(name, angle);
+        }
+        m.made()
+    });
     let binding_3d: Vec<u32> = l.parent_bind_3d.iter().map(|&v| doc.make_number(f64::from(v))).collect();
     let binding_3d = doc.make_array(&binding_3d);
     let binding: Vec<u32> = l.parent_bind.iter().map(|&v| doc.make_number(v)).collect();
@@ -218,6 +239,10 @@ fn layer(doc: &mut Doc, l: &Layer, compact: bool, keys: &PropertyKeys) -> u32 {
     } else {
         let mut items = Vec::with_capacity(l.extra_curves.len());
         for (n, curve) in l.extra_curves.iter().enumerate() {
+            // (A stacked transform's Orientation, as the layer's own.)
+            if at_rest(curve) && orientation::is_angle(l, PROPERTY_COUNT + n) {
+                continue;
+            }
             let made = property(doc, curve, keys);
             let mut m = Members::new(doc, compact);
             m.text("id", l.extra_curve_ids.get(n).unwrap_or(&Wtf8::new()));
@@ -342,6 +367,9 @@ fn layer(doc: &mut Doc, l: &Layer, compact: bool, keys: &PropertyKeys) -> u32 {
     m.switch("namedByHand", l.named_by_hand);
     m.put("lens", lens);
     m.put("properties", properties);
+    if let Some(orientation) = orientation {
+        m.put("orientation", orientation);
+    }
     // Written only when on, so a project that never used them is unchanged.
     if l.text_stroke_only {
         m.switch("textStrokeOnly", true);
